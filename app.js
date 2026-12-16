@@ -302,6 +302,7 @@ function editSession(s) {
 const clockLabel = (A) => (A.backdate ? `${A.editId ? 'Bearbeiten' : 'Nachtrag'} · ${shortDate(A.backdate)}` : fmtClock((Date.now() - A.start) / 1000));
 function shortDate(d) { d = new Date(d.length === 10 ? d + 'T12:00:00' : d); return `${d.getDate()}. ${MONTHS[d.getMonth()].slice(0, 3)}.`; }
 function itemDone(it) { return it.sets.length > 0 && it.sets.every((s) => s.done); }
+const itemSettled = (it) => !!it.skip || itemDone(it);
 function viewTrain() {
   const A = DB.active;
   if (!A.items.length) {
@@ -314,7 +315,7 @@ function viewTrain() {
   const it = A.items[A.cur], e = EX(it.ex), kind = e.kind;
   const curSet = it.sets.findIndex((s) => !s.done);
   const last = lastEntry(e.id);
-  const steps = A.items.map((x, i) => `<button class="${i === A.cur ? 'cur' : ''} ${itemDone(x) ? 'done' : ''}" data-a="goto" data-i="${i}" aria-label="Übung ${i + 1}"><i></i></button>`).join('');
+  const steps = A.items.map((x, i) => `<button class="${i === A.cur ? 'cur' : ''} ${itemDone(x) ? 'done' : x.skip ? 'skip' : ''}" data-a="goto" data-i="${i}" aria-label="Übung ${i + 1}"><i></i></button>`).join('');
   const head = kind === 'time' ? '<span>Satz</span><span>Zeit</span><span></span><span></span>' : `<span>Satz</span><span>${kind === 'bw' ? 'Zusatz' : 'Gewicht'}</span><span>Wdh.</span><span></span>`;
   const rows = it.sets.map((s, i) => {
     const cur = i === curSet;
@@ -333,7 +334,7 @@ function viewTrain() {
   const rest = `<div class="card rest ${resting ? '' : 'hide'}" id="rest" style="color:var(--red)">${ic('clock')}
       <div class="col grow" style="gap:6px;color:var(--text)"><div class="between"><span style="font-size:14px;font-weight:600">Pause · lautlos</span><b class="num" id="restnum" style="font-size:18px">${resting ? fmtClock((A.restEnd - Date.now()) / 1000) : ''}</b></div><div class="bar"><i id="restbar" style="width:${resting ? Math.round((A.restEnd - Date.now()) / 10 / A.restTotal) : 0}%"></i></div></div>
       <button class="mini" data-a="skiprest" style="color:var(--text)">Weiter</button></div>`;
-  const allDone = itemDone(it), lastItem = A.cur === A.items.length - 1;
+  const allDone = itemSettled(it), lastItem = A.cur === A.items.length - 1;
   let main;
   if (!allDone) {
     if (kind === 'time') main = A.sw ? `<button class="btn" data-a="swstop">Stopp · Satz ${curSet + 1} speichern</button>` : `<button class="btn" data-a="swstart">${ic('clock', 's')}Stoppuhr starten</button>`;
@@ -347,18 +348,21 @@ function viewTrain() {
     <div class="steps">${steps}</div>
     <button data-a="ex" data-ex="${e.id}" aria-label="Details zu ${esc(e.name)}">${stage(e, 216)}</button>
     <div class="row" style="padding:14px 4px 0;gap:10px"><h1 class="h2 ell grow">${esc(e.name)}</h1>${studyBadge(e)}
-      <button class="badge gray" data-a="pick" data-mode="swap" data-ctx="train" data-i="${A.cur}">${ic('swap', 'xs')}Tauschen</button></div>
+      ${it.skip ? '' : `<button class="badge gray" data-a="pick" data-mode="swap" data-ctx="train" data-i="${A.cur}">${ic('swap', 'xs')}Tauschen</button>`}</div>
     <p class="small" style="padding:6px 4px 0">${last ? `Letztes Mal (${ago(last.date)}): ${esc(entryText(e.id, last.entry))}` : 'Zum ersten Mal dabei'}</p>
+    ${it.skip ? `<div class="card skipcard"><span class="col grow" style="gap:2px"><b>Übersprungen</b><span class="small">Diese Übung zählt nicht mit.</span></span><button class="mini" data-a="unskip">Doch machen</button></div>` : `
     <div class="sethead">${head}</div>
     <div class="stack" style="gap:6px">${rows}</div>
     <div class="row" style="padding:4px 2px 0;gap:4px"><button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="addset">${ic('plus', 's')}Satz</button>
-      ${it.sets.length > 1 && !it.sets[it.sets.length - 1].done ? `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="delset">${ic('minus', 's')}Satz</button>` : ''}</div>
+      ${it.sets.length > 1 && !it.sets[it.sets.length - 1].done ? `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="delset">${ic('minus', 's')}Satz</button>` : ''}
+      ${it.sets.some((x) => x.done) ? '' : `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1;margin-left:auto" data-a="skipex">${ic('next', 's')}Übung überspringen</button>`}</div>`}
     ${rest}`;
   const foot = `<div class="trainfoot">${A.cur > 0 ? `<button class="iconbtn" data-a="goto" data-i="${A.cur - 1}" aria-label="Vorige Übung">${ic('back')}</button>` : ''}${main}</div>`;
   return { cls: 'train', body, foot, raw: true };
 }
 function commitSet(i) {
   const A = DB.active, it = A.items[A.cur], s = it.sets[i], kind = EX(it.ex).kind;
+  it.skip = false;
   const reps = num(s.reps) ?? num(s.pr);
   if (!reps || reps <= 0) { toast(kind === 'time' ? 'Trag die Sekunden ein' : 'Trag die Wiederholungen ein'); return false; }
   s.reps = String(Math.round(reps)); s.kg = num(s.kg) ? fmtKg(num(s.kg)) : '';
@@ -435,8 +439,8 @@ function sheetPick(sh) {
 function sheetOverview() {
   const A = DB.active;
   return `<div class="between" style="align-items:center"><h1 class="h2">${esc(A.planName)}</h1><button class="iconbtn" data-a="close" aria-label="Schließen">${ic('x', 's')}</button></div>
-    <div class="list">${A.items.map((it, i) => { const e = EX(it.ex), d = it.sets.filter((s) => s.done).length; return `<div class="card exrow" style="${i === A.cur ? 'border-color:var(--red)' : ''}"><button class="row grow" style="text-align:left" data-a="goto" data-i="${i}">${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${d} von ${it.sets.length} Sätzen</span></span></button>
-      ${itemDone(it) ? `<span class="radio on">${ic('check', 'xs')}</span>` : d === 0 ? `<button class="iconbtn plain" data-a="trainremove" data-i="${i}" aria-label="${esc(e.name)} entfernen">${ic('trash', 's')}</button>` : ''}</div>`; }).join('')}</div>
+    <div class="list">${A.items.map((it, i) => { const e = EX(it.ex), d = it.sets.filter((s) => s.done).length; return `<div class="card exrow" style="${i === A.cur ? 'border-color:var(--red)' : ''}"><button class="row grow" style="text-align:left" data-a="goto" data-i="${i}">${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${it.skip ? 'Übersprungen' : `${d} von ${it.sets.length} Sätzen`}</span></span></button>
+      ${it.skip ? `<button class="mini" data-a="unskip" data-i="${i}">Doch machen</button>` : itemDone(it) ? `<span class="radio on">${ic('check', 'xs')}</span>` : d === 0 ? `<button class="iconbtn plain" data-a="trainremove" data-i="${i}" aria-label="${esc(e.name)} entfernen">${ic('trash', 's')}</button>` : ''}</div>`; }).join('')}</div>
     <button class="btn ghost" data-a="pick" data-mode="add" data-ctx="train">${ic('plus', 's')}Übung hinzufügen</button>`;
 }
 function sheetEnd() {
@@ -630,6 +634,12 @@ const ACT = {
   /* Training */
   goto: (d) => { const A = DB.active; A.cur = +d.i; A.sw = null; save(); closeSheet(); },
   overview: () => { UI.sheet = { type: 'overview' }; },
+  skipex: () => {
+    const A = DB.active, n = A.items.length; A.items[A.cur].skip = true; A.restEnd = null; A.sw = null;
+    for (let k = 1; k < n; k++) { const j = (A.cur + k) % n; if (!itemSettled(A.items[j])) { A.cur = j; break; } }
+    save(); toast('Übung übersprungen');
+  },
+  unskip: (d) => { const A = DB.active; const i = d.i != null ? +d.i : A.cur; A.items[i].skip = false; A.cur = i; save(); closeSheet(); },
   trainremove: (d) => { const A = DB.active; A.items.splice(+d.i, 1); if (A.cur >= A.items.length) A.cur = Math.max(0, A.items.length - 1); save(); },
   saveset: (d) => { commitSet(+d.i); },
   undo: (d) => { DB.active.items[DB.active.cur].sets[+d.i].done = false; DB.active.restEnd = null; save(); },
