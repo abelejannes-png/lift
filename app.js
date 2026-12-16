@@ -28,7 +28,7 @@ function fmtDate(date) {
 }
 
 const P = {
-  home: '<path d="M3.5 10.5 12 3.5l8.5 7V20.5h-5.5v-6h-6v6H3.5z"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   bell: '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>',
   cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -41,7 +41,7 @@ const P = {
   next: '<path d="m9 6 6 6-6 6"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
   flask: '<path d="M9 3h6M10 3v6L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9V3M7.5 15h9"/>',
-  swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+  swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
   grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>',
@@ -296,37 +296,55 @@ function thumbs(ids) {
 }
 
 /* ---------- Heute ---------- */
+const WDLONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+function lastShort(e, last) {
+  const ws = working(last.entry.sets); if (!ws.length) return '';
+  if (e.kind === 'time') return fmtClock(Math.max(...ws.map((x) => x.reps)));
+  const top = Math.max(...ws.map((x) => x.kg || 0));
+  return e.kind === 'bw' && !top ? `${Math.max(...ws.map((x) => x.reps))} Wdh.` : `${fmtKg(top)} kg`;
+}
 function viewHeute() {
-  const today = startOfDay(new Date());
-  const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const trained = new Set(DB.sessions.map((s) => dayKey(s.date)));
-  const week = WD.map((l, i) => {
-    const d = new Date(monday); d.setDate(monday.getDate() + i);
-    const cls = [d.getTime() === today.getTime() ? 'today' : '', d > today ? 'fut' : '', trained.has(dayKey(d)) ? 'done' : ''].join(' ');
-    return `<div class="${cls}"><span>${l}</span><b>${d.getDate()}</b><i></i></div>`;
-  }).join('');
   const next = nextPlan();
   if (!UI.sel || !DB.plans.some((p) => p.id === UI.sel)) UI.sel = next ? next.id : null;
   const sel = DB.plans.find((p) => p.id === UI.sel);
+  const now = new Date();
+  const k = streak();
+  const bars = Array.from({ length: k.goal }, (_, i) => `<i class="${i < k.thisWeek ? 'on' : ''}"></i>`).join('');
   const resume = DB.active ? `<button class="card banner" data-a="resume">${ic('play')}<span class="col grow"><b>Training läuft: ${esc(DB.active.planName)}</b><span class="small">Tippen zum Fortsetzen</span></span>${ic('next')}</button>` : '';
-  const plans = DB.plans.map((p) => `
-    <button class="card plan ${p.id === UI.sel ? 'on' : ''}" data-a="sel" data-id="${p.id}">
-      ${thumbs(p.items.map((i) => i.ex))}
-      <span class="col grow"><span class="name ell">${esc(p.name)}</span><span class="small ell">${p.items.length === 1 ? '1 Übung' : p.items.length + ' Übungen'} · ${planLast(p)}</span></span>
-      <span class="radio ${p.id === UI.sel ? 'on' : ''}">${p.id === UI.sel ? ic('check', 's') : ''}</span>
-    </button>`).join('');
+  const hint = cloud() && !cloud().user && DB.sessions.length && !DB.sync.hintOff ? `<div class="card banner cloudhint">${ic('cloud')}<button class="col grow" style="text-align:left" data-a="auth"><b>Trainings sichern</b><span class="small">Mit einem Konto gehen deine Daten nicht verloren.</span></button><button class="iconbtn plain" data-a="hintoff" aria-label="Hinweis ausblenden">${ic('x', 's')}</button></div>` : '';
+  let list = '', title;
+  if (sel) {
+    title = `${esc(sel.name)}<br><span>${next && sel.id === next.id ? 'ist dran.' : 'heute.'}</span>`;
+    list = sel.items.slice(0, 4).map((it) => {
+      const e = EX(it.ex), last = lastEntry(e.id), sg = suggestion(e.id), [lo, hi] = repRange(e.id);
+      const top = last ? Math.max(...working(last.entry.sets).map((x) => x.kg || 0)) : 0;
+      const sub = `${it.sets} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}${last ? ' · zuletzt ' + lastShort(e, last) : ''}`;
+      const up = sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)}</b>` : '';
+      return `<button class="hrow" data-a="ex" data-ex="${e.id}">${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small ell">${sub}</span></span>${up}</button>`;
+    }).join('');
+    const mins = Math.round(sel.items.reduce((a, x) => a + x.sets, 0) * 3.2 / 5) * 5;
+    const more = sel.items.length > 4 ? `+ ${sel.items.length - 4} weitere · ` : '';
+    list = sel.items.length ? `<div class="hlist">${list}</div><p class="small">${more}ca. ${mins} min</p>`
+      : `<p class="sub">Dieser Plan hat noch keine Übungen.</p><button class="btn sec" data-a="openplan" data-id="${sel.id}">Übungen hinzufügen</button>`;
+  } else {
+    title = `Leg<br><span>los.</span>`;
+    list = `<p class="sub">Leg zuerst einen Plan an, zum Beispiel Push, Pull und Beine.</p><button class="btn sec" data-a="newplan">${ic('plus', 's')}Ersten Plan anlegen</button>`;
+  }
   const body = `
-    <div class="top"><div class="logo">Lift<i>.</i></div><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${ic('set')}</button></div>
-    <div class="week">${week}</div>
-    ${(() => { const k = streak(); return `<button class="streak" data-a="goalsheet"><span class="dots">${Array.from({ length: k.goal }, (_, i) => `<i class="${i < k.thisWeek ? 'on' : ''}"></i>`).join('')}</span><span class="grow">${k.thisWeek >= k.goal ? '<b>Wochenziel geschafft</b>' : `<b>${k.thisWeek} von ${k.goal}</b> Trainings diese Woche`}</span>${k.weeks ? `<span class="badge">${k.weeks} ${k.weeks === 1 ? 'Woche' : 'Wochen'} in Folge</span>` : ''}</button>`; })()}
-    ${resume}
-    ${cloud() && !cloud().user && DB.sessions.length && !DB.sync.hintOff ? `<div class="card banner cloudhint">${ic('cloud')}<button class="col grow" style="text-align:left" data-a="auth"><b>Trainings sichern</b><span class="small">Mit einem Konto gehen deine Daten nicht verloren.</span></button><button class="iconbtn plain" data-a="hintoff" aria-label="Hinweis ausblenden">${ic('x', 's')}</button></div>` : ''}
-    <div class="col" style="gap:6px;margin-top:4px"><h1 class="h1">Was steht heute an?</h1>
-      <p class="sub">${next ? `Laut deiner Reihenfolge ist <b>${esc(next.name)}</b> dran.` : 'Leg zuerst einen Plan an.'}</p></div>
-    <div class="stack">${plans || `<button class="btn ghost" data-a="newplan">${ic('plus', 's')}Ersten Plan anlegen</button>`}</div>
-    <button class="link" data-a="free">Freies Training ohne Plan</button>`;
-  const foot = sel && !DB.active ? `<div class="foot"><button class="btn" data-a="start" data-id="${sel.id}">${ic('play', 's')}${esc(sel.name)} starten</button></div>` : '';
+    <div class="top"><div class="logo">LIFT<i>.</i></div><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${ic('set')}</button></div>
+    <div class="col" style="gap:6px"><span class="label">${WDLONG[(now.getDay() + 6) % 7]}, ${now.getDate()}. ${MONTHS[now.getMonth()]}</span><h1 class="hero">${title}</h1></div>
+    <button class="streak" data-a="goalsheet"><span class="dots">${bars}</span><span class="grow">${k.thisWeek >= k.goal ? '<b>Wochenziel geschafft</b>' : `<b>${k.thisWeek} von ${k.goal}</b> diese Woche`}${k.weeks ? ` · ${k.weeks} ${k.weeks === 1 ? 'Woche' : 'Wochen'} am Stück` : ''}</span></button>
+    ${resume}${hint}
+    ${list}`;
+  const foot = DB.active ? `<div class="foot row"><button class="btn" data-a="resume">Weiter trainieren</button></div>`
+    : sel ? `<div class="foot row"><button class="btn" data-a="start" data-id="${sel.id}">Training starten</button><button class="iconbtn big" data-a="plans" aria-label="Anderen Plan wählen">${ic('swap')}</button></div>`
+    : `<div class="foot row"><button class="btn" data-a="free">Freies Training</button></div>`;
   return { body, foot };
+}
+function sheetPlans() {
+  return `<div class="between" style="align-items:center"><h1 class="h2">Plan wählen</h1><button class="iconbtn" data-a="close" aria-label="Schließen">${ic('x', 's')}</button></div>
+    <div class="list">${DB.plans.map((p) => `<button class="card plan ${p.id === UI.sel ? 'on' : ''}" data-a="sel" data-id="${p.id}">${thumbs(p.items.map((i) => i.ex))}<span class="col grow"><span class="name ell">${esc(p.name)}</span><span class="small ell">${p.items.length === 1 ? '1 Übung' : p.items.length + ' Übungen'} · ${planLast(p)}</span></span><span class="radio ${p.id === UI.sel ? 'on' : ''}">${p.id === UI.sel ? ic('check', 's') : ''}</span></button>`).join('')}</div>
+    <button class="btn sec" data-a="free">Freies Training ohne Plan</button>`;
 }
 
 /* ---------- Pläne ---------- */
@@ -500,56 +518,55 @@ function viewTrain() {
   const curSet = it.sets.findIndex((s) => !s.done);
   const last = lastEntry(e.id), note = (exSet(e.id).note || '').trim(), sug = suggestion(e.id);
   const steps = A.items.map((x, i) => `<button class="${i === A.cur ? 'cur' : ''} ${itemDone(x) ? 'done' : x.skip ? 'skip' : ''} ${x.link && A.items[i + 1] ? 'ln' : ''}" data-a="goto" data-i="${i}" aria-label="Übung ${i + 1}"><i></i></button>`).join('');
-  const head = kind === 'time' ? '<span>Satz</span><span>Zeit</span><span></span><span></span>' : `<span>Satz</span><span>${kind === 'bw' ? 'Zusatz' : 'Gewicht'}</span><span>Wdh.</span><span></span>`;
   let wn = 0;
   const label = it.sets.map((x) => (x.w ? 'A' : String(++wn)));
-  const rows = it.sets.map((s, i) => {
-    const cur = i === curSet;
-    if (s.done) {
-      return `<div class="setrow ${s.w ? 'warm' : ''}"><span class="n">${label[i]}</span>${kind === 'time' ? `<span class="v num">${fmtClock(s.reps)}</span><span></span>` : `<span class="v num">${kind === 'bw' && !num(s.kg) ? '–' : fmtKg(num(s.kg) || 0) + ' kg'}</span><span class="v num">${s.reps}</span>`}
-        <button class="check on" data-a="undo" data-i="${i}" aria-label="Satz ${label[i]} zurücknehmen"><i>${ic('check', 's')}</i></button></div>`;
-    }
-    return `<div class="setrow ${cur ? 'cur' : ''} ${s.w ? 'warm' : ''}"><span class="n">${label[i]}</span>
-      ${kind === 'time'
-        ? `<label class="cell"><input inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || '60')}" data-i="reps" data-s="${i}" aria-label="Sekunden Satz ${i + 1}"><span>Sek.</span></label><span class="small num" ${cur ? 'id="sw"' : ''}>${cur && A.sw ? fmtClock((Date.now() - A.sw) / 1000) : ''}</span>`
-        : `<label class="cell"><input inputmode="decimal" value="${esc(s.kg)}" placeholder="0" data-i="kg" data-s="${i}" aria-label="Gewicht Satz ${i + 1}"><span>kg</span></label>
-           <label class="cell"><input inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || '10')}" data-i="reps" data-s="${i}" aria-label="Wiederholungen Satz ${i + 1}"></label>`}
-      <button class="check" data-a="saveset" data-i="${i}" aria-label="Satz ${label[i]} speichern"><i></i></button></div>`;
-  }).join('');
+  const nWork = it.sets.filter((x) => !x.w).length, [lo, hi] = repRange(e.id);
+  const sname = (s) => (s.w ? 'Aufwärmen' : `Satz ${label[it.sets.indexOf(s)]}`);
+  const sval = (s) => (kind === 'time' ? (num(s.reps) ? fmtClock(num(s.reps)) : '–')
+    : `${kind === 'bw' && !num(s.kg) ? 'Körper' : fmtKg(num(s.kg) || 0) + ' kg'} × ${s.done ? s.reps : (s.reps || '–')}`);
+  const rows = it.sets.map((s, i) => (i === curSet ? '' : s.done
+    ? `<div class="sline done ${s.w ? 'warm' : ''}"><span>${sname(s)}</span><span class="num">${sval(s)}</span><button class="check on" data-a="undo" data-i="${i}" aria-label="${sname(s)} zurücknehmen"><i>${ic('check', 's')}</i></button></div>`
+    : `<div class="sline ${s.w ? 'warm' : ''}"><span>${sname(s)}</span><span class="num">${sval(s)}</span><span></span></div>`)).join('');
+  let tiles = '';
+  if (curSet >= 0) {
+    const s = it.sets[curSet];
+    tiles = kind === 'time'
+      ? `<div class="tiles"><label class="tile2"><span class="label">Zeit · Sekunden</span><span class="row" style="gap:8px;align-items:baseline"><input class="big num" inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || '60')}" data-i="reps" data-s="${curSet}" aria-label="Sekunden"><span class="small num" id="sw">${A.sw ? fmtClock((Date.now() - A.sw) / 1000) : ''}</span></span></label></div>`
+      : `<div class="tiles"><label class="tile2"><span class="label">${kind === 'bw' ? 'Zusatz' : 'Gewicht'}</span><span class="row" style="gap:6px;align-items:baseline"><input class="big num" inputmode="decimal" value="${esc(s.kg)}" placeholder="0" data-i="kg" data-s="${curSet}" aria-label="Gewicht in kg"><span class="small">kg</span></span></label>
+         <label class="tile2"><span class="label">Wiederh.</span><span class="row" style="gap:6px;align-items:baseline"><input class="big num" inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || String(hi))}" data-i="reps" data-s="${curSet}" aria-label="Wiederholungen"><span class="small">Ziel ${lo}–${hi}</span></span></label></div>`;
+  }
+  const curLabel = curSet >= 0 ? (it.sets[curSet].w ? 'Aufwärmsatz' : `Satz ${label[curSet]} von ${nWork}`) : it.skip ? '' : 'Erledigt';
   const resting = A.restEnd && A.restEnd > Date.now();
-  const rest = `<div class="card rest ${resting ? '' : 'hide'}" id="rest" style="color:var(--red)">${ic('clock')}
-      <div class="col grow" style="gap:6px;color:var(--text)"><div class="between"><span style="font-size:14px;font-weight:600">Pause · lautlos</span><b class="num" id="restnum" style="font-size:18px">${resting ? fmtClock((A.restEnd - Date.now()) / 1000) : ''}</b></div><div class="bar"><i id="restbar" style="width:${resting ? Math.round((A.restEnd - Date.now()) / 10 / A.restTotal) : 0}%"></i></div></div>
-      <button class="mini" data-a="skiprest" style="color:var(--text)">Weiter</button></div>`;
+  const rest = `<div class="restline ${resting ? '' : 'hide'}" id="rest"><div class="bar"><i id="restbar" style="width:${resting ? Math.round((A.restEnd - Date.now()) / 10 / A.restTotal) : 0}%"></i></div><span class="small num">Pause <b id="restnum">${resting ? fmtClock((A.restEnd - Date.now()) / 1000) : ''}</b></span><button class="textbtn" data-a="skiprest">Weiter</button></div>`;
   const allDone = itemSettled(it), lastItem = A.cur === A.items.length - 1;
   let main;
   if (!allDone) {
-    if (kind === 'time') main = A.sw ? `<button class="btn" data-a="swstop">Stopp · Satz ${curSet + 1} speichern</button>` : `<button class="btn" data-a="swstart">${ic('clock', 's')}Stoppuhr starten</button>`;
+    if (kind === 'time') main = A.sw ? `<button class="btn" data-a="swstop">Stopp · speichern</button>` : `<button class="btn" data-a="swstart">${ic('clock', 's')}Stoppuhr</button>`;
     else main = `<button class="btn" data-a="saveset" data-i="${curSet}">${it.sets[curSet].w ? 'Aufwärmsatz speichern' : `Satz ${label[curSet]} speichern`}</button>`;
-  } else if (!lastItem) main = `<button class="btn" data-a="goto" data-i="${A.cur + 1}">Nächste Übung${ic('next', 's')}</button>`;
+  } else if (!lastItem) main = `<button class="btn" data-a="goto" data-i="${A.cur + 1}">Nächste Übung</button>`;
   else main = `<button class="btn" data-a="finish">${A.editId ? 'Änderungen speichern' : A.backdate ? 'Nachtrag speichern' : 'Training abschließen'}</button>`;
   const body = `
-    <div class="thead" style="margin:0 -4px"><button class="textbtn" data-a="endmenu">Beenden</button>
+    <div class="thead"><button class="textbtn" data-a="endmenu">Beenden</button>
       <div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div>
-      <button class="textbtn num" style="justify-self:end;font-size:14px;color:var(--muted);gap:6px" data-a="overview" aria-label="Alle Übungen">${A.cur + 1} / ${A.items.length}${ic('list', 's')}</button></div>
+      <button class="textbtn num" style="justify-self:end;gap:6px" data-a="overview" aria-label="Alle Übungen">${A.cur + 1} / ${A.items.length}</button></div>
     <div class="steps">${steps}</div>
-    <button data-a="ex" data-ex="${e.id}" aria-label="Details zu ${esc(e.name)}">${stage(e, 216)}</button>
-    <div class="row" style="padding:14px 4px 0;gap:10px"><h1 class="h2 ell grow">${esc(e.name)}</h1>${studyBadge(e)}
-      ${it.skip ? '' : `<button class="badge gray" data-a="exset" data-ex="${e.id}" aria-label="Notiz und Einstellungen">${ic('note', 'xs')}</button><button class="badge gray" data-a="pick" data-mode="swap" data-ctx="train" data-i="${A.cur}">${ic('swap', 'xs')}Tauschen</button>`}</div>
+    <button data-a="ex" data-ex="${e.id}" aria-label="Details zu ${esc(e.name)}">${stage(e, 250)}</button>
+    <div class="between namerow"><h1 class="h2 grow">${esc(e.name)}</h1><span class="small num">${curLabel}</span></div>
+    <div class="row tools">${studyBadge(e)}${it.skip ? '' : `<button class="badge gray" data-a="exset" data-ex="${e.id}">${ic('note', 'xs')}Notiz</button><button class="badge gray" data-a="pick" data-mode="swap" data-ctx="train" data-i="${A.cur}">${ic('swap', 'xs')}Tauschen</button>`}</div>
     ${it.link || (A.items[A.cur - 1] && A.items[A.cur - 1].link) ? `<p class="sslabel">${ic('link', 'xs')}Supersatz mit ${esc(EX((it.link ? A.items[A.cur + 1] : A.items[A.cur - 1]).ex).name)}</p>` : ''}
-    <p class="small" style="padding:6px 4px 0">${last ? `Letztes Mal (${ago(last.date)}): ${esc(entryText(e.id, last.entry))}` : 'Zum ersten Mal dabei'}</p>
+    <p class="small lastline">${last ? `Letztes Mal (${ago(last.date)}): ${esc(entryText(e.id, last.entry))}` : 'Zum ersten Mal dabei'}</p>
     ${note ? `<button class="notecard" data-a="exset" data-ex="${e.id}">${ic('note', 's')}<span>${esc(note)}</span></button>` : ''}
     ${sug && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard ${sug.up ? 'up' : ''}"><span class="col grow" style="gap:2px"><span class="label" style="color:${sug.up ? 'var(--redtext)' : 'var(--muted)'}">${sug.up ? 'Steigern' : 'Vorschlag'}</span><b class="num">${esc(sug.head)}</b><span class="small" style="line-height:1.4">${esc(sug.why)}</span></span>
       ${sug.kg != null && working(it.sets).some((x) => !x.done && num(x.kg) !== sug.kg) ? `<button class="mini" data-a="usesug">Übernehmen</button>` : ''}</div>` : ''}
     ${it.skip ? `<div class="card skipcard"><span class="col grow" style="gap:2px"><b>Übersprungen</b><span class="small">Diese Übung zählt nicht mit.</span></span><button class="mini" data-a="unskip">Doch machen</button></div>` : `
-    <div class="sethead">${head}</div>
-    <div class="stack" style="gap:6px">${rows}</div>
-    <div class="row setacts"><button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="addset">${ic('plus', 's')}Satz</button>
-      ${it.sets.length > 1 && !it.sets[it.sets.length - 1].done ? `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="delset">${ic('minus', 's')}Satz</button>` : ''}
-      ${kind === 'time' ? '' : it.sets.some((x) => x.w && !x.done) ? `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="delwarm">${ic('minus', 's')}Aufwärmen</button>` : `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="addwarm">${ic('plus', 's')}Aufwärmen</button>`}
-      ${PLATED.includes(e.id) ? `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1" data-a="plates">Scheiben</button>` : ''}
-      ${it.sets.some((x) => x.done) ? '' : `<button class="textbtn" style="font-size:14px;gap:6px;color:#A9A9B1;margin-left:auto" data-a="skipex">${ic('next', 's')}Überspringen</button>`}</div>`}
-    ${rest}`;
-  const foot = `<div class="trainfoot">${A.cur > 0 ? `<button class="iconbtn" data-a="goto" data-i="${A.cur - 1}" aria-label="Vorige Übung">${ic('back')}</button>` : ''}${main}</div>`;
+    ${tiles}
+    <div class="slist">${rows}</div>
+    <div class="row setacts"><button class="textbtn" data-a="addset">${ic('plus', 's')}Satz</button>
+      ${it.sets.length > 1 && !it.sets[it.sets.length - 1].done ? `<button class="textbtn" data-a="delset">${ic('minus', 's')}Satz</button>` : ''}
+      ${kind === 'time' ? '' : it.sets.some((x) => x.w && !x.done) ? `<button class="textbtn" data-a="delwarm">${ic('minus', 's')}Aufwärmen</button>` : `<button class="textbtn" data-a="addwarm">${ic('plus', 's')}Aufwärmen</button>`}
+      ${PLATED.includes(e.id) ? `<button class="textbtn" data-a="plates">Scheiben</button>` : ''}
+      ${it.sets.some((x) => x.done) ? '' : `<button class="textbtn" style="margin-left:auto" data-a="skipex">${ic('next', 's')}Überspringen</button>`}</div>`}`;
+  const foot = `${rest}<div class="trainfoot">${A.cur > 0 ? `<button class="iconbtn" data-a="goto" data-i="${A.cur - 1}" aria-label="Vorige Übung">${ic('back')}</button>` : ''}${main}</div>`;
   return { cls: 'train', body, foot, raw: true };
 }
 function commitSet(i) {
@@ -791,6 +808,7 @@ function renderSheet() {
   else if (sh.type === 'weight') html = sheetWeight(sh);
   else if (sh.type === 'goal') html = sheetGoal();
   else if (sh.type === 'auth') html = sheetAuth(sh);
+  else if (sh.type === 'plans') html = sheetPlans();
   else if (sh.type === 'plates') html = sheetPlates(sh);
   return `<div class="scrim" data-a="scrim"><div class="sheet ${tall ? 'tall' : ''}" role="dialog" aria-modal="true"><span class="grab"></span>${html}</div></div>`;
 }
@@ -805,7 +823,7 @@ function render() {
   if (UI.page && UI.page.type === 'train' && DB.active) { v = viewTrain(); screen = 'train' + DB.active.cur; }
   else if (UI.page && UI.page.type === 'plan' && curPlan()) { v = viewPlan(curPlan()); screen = 'plan' + UI.page.id; }
   else { UI.page = null; v = { heute: viewHeute, plaene: viewPlaene, uebungen: viewPool, verlauf: viewVerlauf }[UI.tab](); screen = UI.tab; }
-  const tabs = UI.page ? '' : `<nav class="tabbar">${[['heute', 'home', 'Heute'], ['plaene', 'list', 'Pläne'], ['uebungen', 'bell', 'Übungen'], ['verlauf', 'cal', 'Verlauf']].map(([id, icn, l]) => `<button class="tab ${UI.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}">${ic(icn)}${l}</button>`).join('')}</nav>`;
+  const tabs = UI.page ? '' : `<nav class="tabbar">${[['heute', 'home', 'Heute'], ['plaene', 'list', 'Pläne'], ['uebungen', 'bell', 'Übungen'], ['verlauf', 'cal', 'Verlauf']].map(([id, icn, l]) => `<button class="tab ${UI.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}">${ic(icn)}<span>${l}</span><i></i></button>`).join('')}</nav>`;
   const sheetKey = UI.sheet ? UI.sheet.type + (UI.sheet.ex || '') : '';
   app.innerHTML = `<main id="view" class="${v.cls || ''}">${v.body}</main>${v.foot || ''}${tabs}${renderSheet()}${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ''}`;
   if (screen === lastScreen) $('#view').scrollTop = scroll;
@@ -843,9 +861,10 @@ function bindDrag() {
 const closeSheet = () => { UI.sheet = null; };
 const ACT = {
   tab: (d) => { UI.tab = d.id; UI.page = null; },
-  sel: (d) => { UI.sel = d.id; },
+  sel: (d) => { UI.sel = d.id; if (UI.sheet && UI.sheet.type === 'plans') closeSheet(); },
+  plans: () => { UI.sheet = { type: 'plans' }; },
   start: (d) => startTraining(DB.plans.find((p) => p.id === d.id)),
-  free: () => { if (DB.active) UI.page = { type: 'train' }; else startTraining(null); },
+  free: () => { closeSheet(); if (DB.active) UI.page = { type: 'train' }; else startTraining(null); },
   resume: () => { UI.page = { type: 'train' }; },
   settings: () => { UI.sheet = { type: 'settings' }; },
   close: () => { if (UI.sheet && UI.sheet.back) UI.sheet = UI.sheet.back; else closeSheet(); },
