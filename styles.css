@@ -411,3 +411,26 @@ input.big::placeholder { color: #4A4A4F; }
 .fchip { padding: 6px 10px; border-radius: 9px; background: var(--redsoft); color: var(--redtext); font-size: 13px; font-weight: 600; }
 .fchip.s { background: #1A1A1C; color: #A8A8AD; font-weight: 500; }
 .stage .tag { max-width: 70%; }
+
+/* Stillstand */
+.sugcard.flat { background: var(--card); box-shadow: inset 0 0 0 1px #2A2A2E; }
+.sugcard.flat .label { color: #C8C8CC; }
+.flatbadge { font-size: 11px; font-weight: 600; letter-spacing: .4px; color: #A8A8AD; background: #1A1A1C; padding: 4px 8px; border-radius: 8px; white-space: nowrap; }
+
+/* Jahres-Übersicht */
+.ycard { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.year { display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.year::-webkit-scrollbar { display: none; }
+.ycol { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.ycol .ym { height: 14px; width: 12px; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: visible; }
+.ycol button, .ycol i { display: block; width: 12px; height: 12px; border-radius: 3px; background: #1C1C1F; padding: 0; border: none; }
+.ycol i { background: none; }
+.ycol button.on { background: var(--red); }
+.ycol button.t { box-shadow: inset 0 0 0 1.5px #fff; }
+
+/* Muskel-Karte */
+.mapcard { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+canvas.bodymap { width: 100%; max-width: 360px; align-self: center; aspect-ratio: 586 / 642; cursor: pointer; }
+.legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.legend .lg { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.legend .lg i { width: 12px; height: 12px; border-radius: 3px; display: block; }

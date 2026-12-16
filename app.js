@@ -132,6 +132,32 @@ function entryText(exId, entry) {
   return pre + ws.map((s) => setText(kind, s)).join(' · ');
 }
 /* Gewichtsvorschlag: doppelte Progression. Alle Sätze am oberen Ende des Bereichs → Gewicht hoch, sonst mehr Wiederholungen. */
+/* Stillstand: Leistung je Training (geschätztes Maximalgewicht nach Epley, bei Körpergewicht/Zeit das Beste),
+   Stillstand = die letzten 3+ Trainings lagen nicht über dem bisherigen Bestwert. */
+function exScore(e, en) {
+  const ws = working(en.sets); if (!ws.length) return null;
+  if (e.kind === 'time') return Math.max(...ws.map((x) => num(x.reps) || 0));
+  const top = Math.max(...ws.map((x) => num(x.kg) || 0));
+  if (e.kind === 'bw' && !top) return Math.max(...ws.map((x) => num(x.reps) || 0));
+  return Math.max(...ws.map((x) => (num(x.kg) || 0) * (1 + (num(x.reps) || 0) / 30)));
+}
+function plateau(exId) {
+  const e = EX(exId), sc = [];
+  for (const se of DB.sessions) { const en = se.entries.find((x) => x.ex === exId); if (!en) continue; const v = exScore(e, en); if (v != null) sc.push(v); }
+  if (sc.length < 4) return null;
+  let k = 0;
+  for (let i = sc.length - 1; i >= 1; i--) {
+    const best = Math.max(...sc.slice(0, i));
+    if (sc[i] <= best * 1.005) k++; else break;
+  }
+  if (k < 3) return null;
+  const last = lastEntry(exId), top = last ? Math.max(...working(last.entry.sets).map((x) => num(x.kg) || 0)) : 0;
+  return { k, top };
+}
+function deloadKg(exId, top) {
+  const step = exSet(exId).step || (top < 15 ? 1.25 : 2.5);
+  return Math.max(step, Math.round((top * 0.9) / step) * step);
+}
 function suggestion(exId) {
   const e = EX(exId); if (e.kind === 'time') return null;
   const last = lastEntry(exId); if (!last) return null;
@@ -323,7 +349,7 @@ function viewHeute() {
       const e = EX(it.ex), last = lastEntry(e.id), sg = suggestion(e.id), [lo, hi] = repRange(e.id);
       const top = last ? Math.max(...working(last.entry.sets).map((x) => x.kg || 0)) : 0;
       const sub = `${it.sets} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}${last ? ' · zuletzt ' + lastShort(e, last) : ''}`;
-      const up = sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)}</b>` : '';
+      const up = sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)}</b>` : plateau(e.id) ? '<span class="flatbadge">Stillstand</span>' : '';
       return `<button class="hrow" data-a="ex" data-ex="${e.id}">${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small ell">${sub}</span></span>${up}</button>`;
     }).join('');
     const mins = Math.round(sel.items.reduce((a, x) => a + x.sets, 0) * 3.2 / 5) * 5;
@@ -432,6 +458,28 @@ function viewPool() {
 }
 
 /* ---------- Verlauf ---------- */
+function yearCard() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const start = new Date(today); start.setDate(start.getDate() - 364); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const key = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const count = {};
+  for (const s of DB.sessions) { const k = key(new Date(s.date)); count[k] = (count[k] || 0) + 1; }
+  let cols = '', lastM = -1, days = 0, yearDays = 0;
+  for (const s of DB.sessions) if (new Date(s.date).getFullYear() === today.getFullYear()) yearDays++;
+  for (let w = new Date(start); w <= today; w.setDate(w.getDate() + 7)) {
+    const m = w.getMonth();
+    let col = `<span class="ym">${m !== lastM ? MONTHS[m].slice(0, 3) : ''}</span>`; lastM = m;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(w); d.setDate(d.getDate() + i);
+      if (d > today) { col += '<i></i>'; continue; }
+      const k = key(d), c = count[k] || 0; if (c) days++;
+      col += `<button class="${c ? 'on' : ''} ${+d === +today ? 't' : ''}" data-a="day" data-d="${k}" aria-label="${d.getDate()}. ${MONTHS[d.getMonth()]}${c ? ', trainiert' : ''}"></button>`;
+    }
+    cols += `<div class="ycol">${col}</div>`;
+  }
+  return `<div class="card ycard"><div class="between" style="align-items:baseline;gap:10px"><span class="label">12 Monate</span><span class="small" style="white-space:nowrap"><b class="num" style="color:var(--text)">${days}</b> Trainingstage</span></div>
+    <div class="year">${cols}</div></div>`;
+}
 function viewVerlauf() {
   const now = new Date();
   if (!UI.month) UI.month = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -458,11 +506,66 @@ function viewVerlauf() {
     <div class="between" style="align-items:center"><button class="iconbtn" data-a="month" data-d="-1" aria-label="Voriger Monat">${ic('back')}</button><b style="font-size:17px">${MONTHS[mo]} ${y}</b><button class="iconbtn" data-a="month" data-d="1" aria-label="Nächster Monat">${ic('next')}</button></div>
     <div class="cal">${cells}</div>
     <div class="row"><div class="card stat"><b class="num">${inMonth.length}</b><span class="small">Trainings</span></div><div class="card stat"><b class="num">${sets}</b><span class="small">Sätze</span></div><div class="card stat"><b class="num">${total >= 3600 ? fmtKg(Math.round(total / 360) / 10) : Math.round(total / 60)}</b><span class="small">${total >= 3600 ? 'Stunden' : 'Minuten'}</span></div></div>
+    ${yearCard()}
+    ${mapCard()}
     ${weekCard()}
     <div class="row"><button class="card stat tap" data-a="records">${ic('trophy', 's')}<b class="num" style="font-size:20px">${recordList().length}</b><span class="small">Bestleistungen</span></button>
       <button class="card stat tap" data-a="weight">${ic('scale', 's')}<b class="num" style="font-size:20px">${DB.body.length ? fmtKg(DB.body[DB.body.length - 1].kg) + ' kg' : '–'}</b><span class="small">Körpergewicht</span></button></div>
     <span class="label" style="margin-top:4px">Trainings im ${MONTHS[mo]}</span>
     <div class="stack">${list || '<div class="empty">In diesem Monat gibt es noch kein Training.</div>'}</div>` };
+}
+/* ---------- Muskel-Karte ----------
+   img/bodymap.webp = Körper vorne|hinten, img/bodymap-ids.png = je Pixel R: Bereich*16, G: Deckkraft am Rand. */
+function weekRegions(ref = new Date()) {
+  const r = {};
+  for (const se of sessionsInWeek(ref)) for (const en of se.entries) {
+    const n = working(en.sets).length; if (!n) continue;
+    const e = EX(en.ex), hl = HL[en.ex] || [GROUP_REG[e.muscle] || [], []];
+    for (const k of hl[0]) r[k] = (r[k] || 0) + n;
+    for (const k of hl[1]) r[k] = (r[k] || 0) + n / 2;
+  }
+  return r;
+}
+const BMAP = { base: null, ids: null, w: 0, h: 0, loading: false, key: '', out: null };
+function loadBodyMap() {
+  if (BMAP.base || BMAP.loading) return; BMAP.loading = true;
+  const load = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  Promise.all([load('img/bodymap.webp'), load('img/bodymap-ids.png')]).then(([a, b]) => {
+    const c = document.createElement('canvas'); c.width = a.naturalWidth; c.height = a.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(a, 0, 0); BMAP.base = x.getImageData(0, 0, c.width, c.height).data;
+    x.clearRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0); BMAP.ids = x.getImageData(0, 0, c.width, c.height).data;
+    BMAP.w = c.width; BMAP.h = c.height; drawBodyMaps();
+  }).catch(() => { BMAP.loading = false; });
+}
+const mapLevel = (n) => (n > 0 ? 0.28 + 0.72 * Math.min(n, 10) / 10 : 0);
+function drawBodyMaps() {
+  const cv = document.querySelector('canvas.bodymap'); if (!cv) return;
+  if (!BMAP.base) { loadBodyMap(); return; }
+  const reg = weekRegions(), key = JSON.stringify(reg);
+  if (BMAP.key !== key || !BMAP.out) {
+    const { base, ids, w, h } = BMAP, out = new Uint8ClampedArray(base);
+    const lv = [0].concat(BODY_REG.map((k) => mapLevel(reg[k] || 0)));
+    for (let i = 0; i < w * h * 4; i += 4) {
+      const id = ids[i] >> 4; if (!id) continue;
+      const t = lv[id] * ids[i + 1] / 255; if (!t) continue;
+      const lum = (0.3 * base[i] + 0.59 * base[i + 1] + 0.11 * base[i + 2]) / 255, f = Math.min(1, 0.45 + 0.75 * lum);
+      out[i] = base[i] * (1 - t) + 255 * f * t; out[i + 1] = base[i + 1] * (1 - t) + 59 * f * t; out[i + 2] = base[i + 2] * (1 - t) + 48 * f * t;
+    }
+    BMAP.out = new ImageData(out, w, h); BMAP.key = key;
+  }
+  cv.width = BMAP.w; cv.height = BMAP.h; cv.getContext('2d').putImageData(BMAP.out, 0, 0);
+}
+function mapCard() {
+  const reg = weekRegions(), major = ['pec', 'delt', 'lat', 'upperback', 'biceps', 'triceps', 'quad', 'ham', 'glute', 'calf', 'abs'];
+  const none = DB.sessions.length ? major.filter((k) => !reg[k]).map((k) => BODY_NAME[k]) : [];
+  const sw = (n) => { const t = mapLevel(n), g = [188, 189, 194], r = [255, 59, 48]; return `rgb(${g.map((v, i) => Math.round(v * (1 - t) + r[i] * t)).join(',')})`; };
+  const legend = [['0', 0], ['1–4', 2], ['5–9', 7], ['10+', 10]].map(([l, n]) => `<span class="lg"><i style="background:${sw(n)}"></i>${l}</span>`).join('');
+  return `<div class="card mapcard"><span class="label">Muskel-Karte · diese Woche</span>
+    <canvas class="bodymap" data-a="bodytap" aria-label="Muskel-Karte: Tippe auf einen Muskel"></canvas>
+    <div class="legend">${legend}<span class="small" style="margin-left:auto">Sätze</span></div>
+    ${none.length && none.length < major.length ? `<p class="small" style="line-height:1.45">Diese Woche noch nicht dran: ${none.join(', ')}.</p>` : ''}
+    <p class="small" style="line-height:1.45;color:var(--dim)">Tippe auf einen Muskel. Mitarbeitende Muskeln zählen halb.</p></div>`;
 }
 function weekCard() {
   const m = weekSets(), max = 24;
@@ -521,6 +624,7 @@ function viewTrain() {
   const it = A.items[A.cur], e = EX(it.ex), kind = e.kind;
   const curSet = it.sets.findIndex((s) => !s.done);
   const last = lastEntry(e.id), note = (exSet(e.id).note || '').trim(), sug = suggestion(e.id);
+  const pla0 = plateau(e.id), pla = pla0 && !(sug && sug.up) ? pla0 : null;
   const steps = A.items.map((x, i) => `<button class="${i === A.cur ? 'cur' : ''} ${itemDone(x) ? 'done' : x.skip ? 'skip' : ''} ${x.link && A.items[i + 1] ? 'ln' : ''}" data-a="goto" data-i="${i}" aria-label="Übung ${i + 1}"><i></i></button>`).join('');
   let wn = 0;
   const label = it.sets.map((x) => (x.w ? 'A' : String(++wn)));
@@ -560,7 +664,9 @@ function viewTrain() {
     ${it.link || (A.items[A.cur - 1] && A.items[A.cur - 1].link) ? `<p class="sslabel">${ic('link', 'xs')}Supersatz mit ${esc(EX((it.link ? A.items[A.cur + 1] : A.items[A.cur - 1]).ex).name)}</p>` : ''}
     <p class="small lastline">${last ? `Letztes Mal (${ago(last.date)}): ${esc(entryText(e.id, last.entry))}` : 'Zum ersten Mal dabei'}</p>
     ${note ? `<button class="notecard" data-a="exset" data-ex="${e.id}">${ic('note', 's')}<span>${esc(note)}</span></button>` : ''}
-    ${sug && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard ${sug.up ? 'up' : ''}"><span class="col grow" style="gap:2px"><span class="label" style="color:${sug.up ? 'var(--redtext)' : 'var(--muted)'}">${sug.up ? 'Steigern' : 'Vorschlag'}</span><b class="num">${esc(sug.head)}</b><span class="small" style="line-height:1.4">${esc(sug.why)}</span></span>
+    ${pla && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard flat"><span class="col grow" style="gap:2px"><span class="label">Stillstand</span><b>Seit ${pla.k} Trainings keine Steigerung</b><span class="small" style="line-height:1.4">${pla.top && kind === 'kg' ? `Mach heute ein leichteres Training mit ${fmtKg(deloadKg(e.id, pla.top))} kg (etwa −10 %) und steigere danach wieder.` : 'Probier einen anderen Wiederholungsbereich oder tausch die Übung für ein paar Wochen.'} Oft hilft auch mehr Schlaf und Essen.</span></span>
+      <span class="col" style="gap:6px">${pla.top && kind === 'kg' && working(it.sets).some((x) => !x.done && num(x.kg) !== deloadKg(e.id, pla.top)) ? `<button class="mini" data-a="deload">−10 %</button>` : ''}<button class="mini" data-a="exset" data-ex="${e.id}">Bereich</button></span></div>` : ''}
+    ${sug && !(pla && !sug.up) && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard ${sug.up ? 'up' : ''}"><span class="col grow" style="gap:2px"><span class="label" style="color:${sug.up ? 'var(--redtext)' : 'var(--muted)'}">${sug.up ? 'Steigern' : 'Vorschlag'}</span><b class="num">${esc(sug.head)}</b><span class="small" style="line-height:1.4">${esc(sug.why)}</span></span>
       ${sug.kg != null && working(it.sets).some((x) => !x.done && num(x.kg) !== sug.kg) ? `<button class="mini" data-a="usesug">Übernehmen</button>` : ''}</div>` : ''}
     ${it.skip ? `<div class="card skipcard"><span class="col grow" style="gap:2px"><b>Übersprungen</b><span class="small">Diese Übung zählt nicht mit.</span></span><button class="mini" data-a="unskip">Doch machen</button></div>` : `
     ${tiles}
@@ -824,6 +930,7 @@ function render() {
   const app = $('#app');
   const old = $('#view'), oldSheet = $('.sheet');
   const scroll = old ? old.scrollTop : 0, sscroll = oldSheet ? oldSheet.scrollTop : 0;
+  const oldYear = $('.year'), yScroll = oldYear ? oldYear.scrollLeft : null;
   let v, screen;
   if (UI.page && UI.page.type === 'train' && DB.active) { v = viewTrain(); screen = 'train' + DB.active.cur; }
   else if (UI.page && UI.page.type === 'plan' && curPlan()) { v = viewPlan(curPlan()); screen = 'plan' + UI.page.id; }
@@ -833,6 +940,8 @@ function render() {
   app.innerHTML = `<main id="view" class="${v.cls || ''}">${v.body}</main>${v.foot || ''}${tabs}${renderSheet()}${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ''}`;
   if (screen === lastScreen) $('#view').scrollTop = scroll;
   if (sheetKey && sheetKey === render.sheetKey && $('.sheet')) { $('.sheet').scrollTop = sscroll; $('.scrim').style.animation = 'none'; $('.sheet').style.animation = 'none'; }
+  const yr = $('.year'); if (yr) yr.scrollLeft = yScroll != null && screen === lastScreen ? yScroll : yr.scrollWidth;
+  if ($('canvas.bodymap')) drawBodyMaps();
   lastScreen = screen; render.sheetKey = sheetKey;
   bindDrag();
 }
@@ -949,6 +1058,14 @@ const ACT = {
   unskip: (d) => { const A = DB.active; const i = d.i != null ? +d.i : A.cur; A.items[i].skip = false; A.cur = i; save(); closeSheet(); },
   trainremove: (d) => { const A = DB.active; A.items.splice(+d.i, 1); if (A.cur >= A.items.length) A.cur = Math.max(0, A.items.length - 1); save(); },
   saveset: (d) => { commitSet(+d.i); },
+  deload: () => { const A = DB.active, it = A.items[A.cur], p = plateau(it.ex); if (!p || !p.top) return; const kg = deloadKg(it.ex, p.top); it.sets.forEach((x) => { if (!x.done && !x.w) x.kg = fmtKg(kg); }); save(); toast(`${fmtKg(kg)} kg eingetragen – leichtes Training`); },
+  bodytap: (d, ev) => {
+    const c = ev.target.closest('canvas'); if (!c || !BMAP.ids) return false;
+    const r = c.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * BMAP.w), y = Math.floor((ev.clientY - r.top) / r.height * BMAP.h);
+    const id = BMAP.ids[(y * BMAP.w + x) * 4] >> 4; if (!id) return false;
+    const k = BODY_REG[id - 1], n = weekRegions()[k] || 0, t = Math.round(n * 2) / 2;
+    toast(`${BODY_NAME[k]}: ${n ? String(t).replace('.', ',') : 'keine'} ${t === 1 ? 'Satz' : 'Sätze'} diese Woche`);
+  },
   usesug: () => { const A = DB.active, it = A.items[A.cur], sg = suggestion(it.ex); if (!sg || sg.kg == null) return; it.sets.forEach((x) => { if (!x.done && !x.w) x.kg = fmtKg(sg.kg); }); save(); toast(`${fmtKg(sg.kg)} kg eingetragen`); },
   addwarm: () => {
     const it = DB.active.items[DB.active.cur], k = it.sets.findIndex((x) => !x.w && !x.done), ref = num((it.sets.find((x) => !x.w) || {}).kg) || 0;
