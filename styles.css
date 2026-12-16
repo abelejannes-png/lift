@@ -289,7 +289,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .hide { display: none !important; }
 
 /* Schrift */
-.logo { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: .6px; }
+.logo { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: 1px; display: inline-flex; align-items: baseline; transform: skewX(-12deg); transform-origin: left bottom; }
+.logo i { display: block; width: .2em; height: .2em; margin: 0 0 0 .06em; border-radius: 50%; background: var(--red); font-size: inherit; color: transparent; overflow: hidden; transform: skewX(12deg); }
 .h1 { font-family: var(--display); font-weight: 800; font-size: 48px; line-height: .95; letter-spacing: 0; text-transform: uppercase; }
 .h2 { font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: .2px; text-transform: uppercase; }
 .hero { font-family: var(--display); font-weight: 800; font-size: 66px; line-height: .9; text-transform: uppercase; letter-spacing: -.3px; overflow-wrap: anywhere; }

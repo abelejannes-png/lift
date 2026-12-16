@@ -62,6 +62,9 @@ const EXERCISES = [
   ['hipthrust', 'Hüftstoßen', 'Beine', 1, 'kg', 'hipthrust', ['Hüftstoßen']],
   ['hacksquat', 'Hack Squat', 'Beine', 1, 'kg', null, ['Hack Squat Maschine']],
   ['calfseated', 'Wadenheben sitzend', 'Beine', 1, 'kg', null, ['Wadenheben sitzend']],
+  ['legcurllying', 'Beinbeuger liegend', 'Beine', 0, 'kg', 'legcurl', ['Beinbeuger liegend', 'Lying Leg Curl']],
+  ['calfmachine', 'Wadenheben Maschine', 'Beine', 0, 'kg', 'calf', ['Wadenheben an der Maschine', 'Wadenheben stehend Maschine']],
+  ['squatmachine', 'Squat-Maschine', 'Beine', 0, 'kg', 'squat', ['Kniebeuge Maschine', 'Belt Squat']],
 
   ['legraise', 'Hängendes Beinheben', 'Bauch', 1, 'bw', null, ['Hängendes Beinheben', 'Leg Raise']],
   ['crunch', 'Crunches', 'Bauch', 1, 'bw', null, ['Crunches', 'Sit-Ups']],

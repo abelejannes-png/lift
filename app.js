@@ -899,10 +899,16 @@ const ACT = {
     } else {
       const A = DB.active;
       if (sh.mode === 'swap') {
-        const oldId = A.items[sh.i].ex, n = A.items[sh.i].sets.length;
-        A.items[sh.i] = makeItem(id, n);
+        const prev = A.items[sh.i], oldId = prev.ex, n = prev.sets.length;
+        const ni = makeItem(id, n);
+        // Schon eingetragene Zahlen bleiben beim Tauschen erhalten (z. B. beim Korrigieren eines nachgetragenen Tages)
+        const typed = prev.sets.some((x) => x.done || String(x.kg || '') !== '' || String(x.reps || '') !== '');
+        const keep = typed && EX(oldId).kind === EX(id).kind;
+        if (keep) ni.sets = prev.sets.map((x) => ({ ...x }));
+        if (prev.link) ni.link = true;
+        A.items[sh.i] = ni;
         if (sh.perm) { const p = DB.plans.find((x) => x.id === A.planId); const it = p && p.items.find((x) => x.ex === oldId); if (it) it.ex = id; }
-        closeSheet(); toast(sh.perm ? 'Getauscht – auch im Plan' : 'Für heute getauscht');
+        closeSheet(); toast((sh.perm ? 'Getauscht – auch im Plan' : 'Für heute getauscht') + (keep ? ' · Zahlen bleiben' : ''));
       } else {
         const k = A.items.findIndex((x) => x.ex === id);
         if (k >= 0) { if (!A.items[k].sets.some((s) => s.done)) A.items.splice(k, 1); else toast('Hat schon gespeicherte Sätze'); }
