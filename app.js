@@ -287,7 +287,11 @@ function thumb(e) { return `<span class="thumb">${e.img ? `<img src="${imgA(e)}"
 function studyBadge(e, act = true) { return e.study ? `<${act ? 'button' : 'span'} class="badge" ${act ? `data-a="study" data-ex="${e.id}"` : ''}>${ic('flask', 'xs')}Studie</${act ? 'button' : 'span'}>` : ''; }
 function stage(e, h) {
   return `<div class="stage" style="height:${h}px">${e.img ? `<img src="${imgA(e)}" alt="${esc(e.name)}"><img class="b" src="${imgB(e)}" alt="">` : `<div class="noimg">${ic('bell')}Bild folgt</div>`}
-    ${e.muscle ? `<span class="tag"><i class="dot"></i>${esc(e.muscle)}</span>` : ''}</div>`;
+    ${e.focus || e.muscle ? `<span class="tag"><i class="dot"></i>${esc(e.focus || e.muscle)}</span>` : ''}</div>`;
+}
+function focusRow(e) {
+  if (!e.focus) return '';
+  return `<div class="focusrow"><span class="label">Trainiert</span><div class="fchips"><span class="fchip">${esc(e.focus)}</span>${(e.also || []).map((m) => `<span class="fchip s">${esc(m)}</span>`).join('')}</div></div>`;
 }
 function thumbs(ids) {
   const withImg = ids.map(EX).filter((e) => e.img).slice(0, 2);
@@ -382,7 +386,7 @@ function viewPlan(plan) {
     return `<div class="card exrow ${it.link && plan.items[i + 1] ? 'linked' : ''} ${i && plan.items[i - 1].link ? 'linked2' : ''}" data-row="${i}">
       <span class="handle" data-drag="${i}" aria-label="Verschieben">${ic('grip', 's')}</span>
       <button class="row grow" data-a="planrow" data-i="${i}" style="text-align:left">
-        ${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${it.sets} Sätze · ${esc(e.muscle)}${it.link && plan.items[i + 1] ? ' · <span style="color:var(--redtext)">Supersatz ↓</span>' : ''}</span></span>
+        ${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${it.sets} Sätze · ${esc(e.focus || e.muscle)}${it.link && plan.items[i + 1] ? ' · <span style="color:var(--redtext)">Supersatz ↓</span>' : ''}</span></span>
       </button>
       ${studyBadge(e)}
     </div>`;
@@ -416,7 +420,7 @@ function viewPool() {
       <span class="pic">${e.img ? `<img src="${imgA(e)}" alt="" loading="lazy">` : `<span class="noimg">${ic('bell')}Bild folgt</span>`}
         ${e.study ? `<span class="badge">${ic('flask', 'xs')}Studie</span>` : ''}
         <span class="radio ${isMine(e.id) ? 'on' : ''}" data-a="togglemine" data-ex="${e.id}" role="checkbox" aria-checked="${isMine(e.id)}" aria-label="In meinem Pool">${isMine(e.id) ? ic('check', 'xs') : ''}</span></span>
-      <span class="name ell">${esc(e.name)}</span><span class="small">${esc(e.muscle)}</span>
+      <span class="name ell">${esc(e.name)}</span><span class="small">${esc(e.focus || e.muscle)}</span>
     </button>`).join('');
   const all = allEx();
   return { body: `
@@ -621,6 +625,7 @@ function sheetEx(e, sh) {
   const ctx = sh.ctx, plan = ctx === 'plan' ? curPlan() : null, it = plan ? plan.items[sh.i] : null;
   return `<div class="between" style="align-items:flex-start"><div class="col" style="gap:4px"><h1 class="h2">${esc(e.name)}</h1><span class="small">${esc(e.muscle)}${e.custom ? ' · eigene Übung' : ''}</span></div><button class="iconbtn" data-a="close" aria-label="Schließen">${ic('x', 's')}</button></div>
     ${stage(e, 240)}
+    ${focusRow(e)}
     ${st ? `<button class="tipcard" style="text-align:left" data-a="study" data-ex="${e.id}"><span class="col grow"><span class="row" style="gap:6px;color:var(--redtext);font-size:13px;font-weight:600">${ic('flask', 'xs')}${esc(st.level)}</span><span class="small" style="color:#D6D6DB;line-height:1.4">${esc(st.short)}</span></span>${ic('next')}</button>` : ''}
     ${(exSet(e.id).note || '').trim() ? `<button class="notecard" data-a="exset" data-ex="${e.id}">${ic('note', 's')}<span>${esc(exSet(e.id).note.trim())}</span></button>` : ''}
     <div class="row"><div class="card stat"><span class="small">Bestleistung</span><b style="font-size:17px" class="num">${best ? esc(setText(e.kind, best)) : '–'}</b></div><div class="card stat"><span class="small">Zuletzt</span><b style="font-size:17px">${last ? ago(last.date) : '–'}</b></div></div>
@@ -646,7 +651,7 @@ function sheetPick(sh) {
   const rows = list.map((e) => {
     const used = inUse.includes(e.id);
     return `<button class="card exrow" data-a="choose" data-ex="${e.id}" ${used && swap ? 'disabled style="opacity:.4"' : ''}>${thumb(e)}
-      <span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${esc(e.muscle)}${isMine(e.id) ? ' · in deinem Pool' : ''}</span></span>
+      <span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small">${esc(e.focus || e.muscle)}${isMine(e.id) ? ' · in deinem Pool' : ''}</span></span>
       ${studyBadge(e, false)}${swap ? '' : `<span class="radio ${used ? 'on' : ''}">${used ? ic('check', 'xs') : ''}</span>`}</button>`;
   }).join('');
   return `<div class="between" style="align-items:center"><div class="col"><h1 class="h2">${swap ? 'Übung tauschen' : 'Übung hinzufügen'}</h1>${swap ? `<span class="small">Statt ${esc(old.name)}</span>` : ''}</div>

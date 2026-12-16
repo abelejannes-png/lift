@@ -404,3 +404,10 @@ input.big::placeholder { color: #4A4A4F; }
 .cal .t b { border-color: var(--red); }
 .exrow { background: var(--card); }
 .tile .name { font-size: 15px; }
+
+/* Trainierter Bereich je Übung */
+.focusrow { display: flex; flex-direction: column; gap: 8px; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fchip { padding: 6px 10px; border-radius: 9px; background: var(--redsoft); color: var(--redtext); font-size: 13px; font-weight: 600; }
+.fchip.s { background: #1A1A1C; color: #A8A8AD; font-weight: 500; }
+.stage .tag { max-width: 70%; }
