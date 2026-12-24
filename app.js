@@ -97,12 +97,13 @@ const isMine = (id) => DB.mine.includes(id);
 const exSet = (id) => DB.exs[id] || {};
 function setExSet(id, patch) { DB.exs[id] = Object.assign({}, DB.exs[id], patch); save(); }
 const working = (sets) => sets.filter((x) => !x.w);
-const restFor = (id) => (exSet(id).rest ?? DB.settings.rest);
+const restFor = (id, it) => (exSet(id).rest ?? (it && it.pull && pullProg() ? pullTarget(it.pull).rest : DB.settings.rest));
 const repRange = (id) => exSet(id).range || [8, 12];
 /* Übungen mit Stange oder Scheiben – dort gibt es den Scheiben-Rechner */
 const PLATED = ['bench', 'incline', 'declinebench', 'closebench', 'ohp', 'squat', 'deadlift', 'rdl', 'row', 'curl', 'hipthrust', 'splitsquat', 'shrug', 'skull', 'legpress', 'hacksquat', 'tbar'];
-const imgA = (e) => `img/${e.id}_a.webp`;
-const imgB = (e) => `img/${e.id}_b.webp`;
+/* Negative Klimmzüge nutzen die Klimmzug-Bilder, nur andersherum (Start oben) */
+const imgA = (e) => (e.id === 'pullupneg' ? 'img/pullup_b.webp' : `img/${e.id}_a.webp`);
+const imgB = (e) => (e.id === 'pullupneg' ? 'img/pullup_a.webp' : `img/${e.id}_b.webp`);
 
 function lastEntry(exId) {
   for (let i = DB.sessions.length - 1; i >= 0; i--) {
@@ -174,6 +175,98 @@ function suggestion(exId) {
   const step = exSet(exId).step || (top < 15 ? 1.25 : 2.5);
   if (reached) return { kg: top + step, up: true, head: `${fmtKg(top + step)} kg · ${lo}–${hi} Wdh.`, why: easy && !atTop.every((x) => x.reps >= hi) ? `Letztes Mal war bei ${fmtKg(top)} kg noch viel drin (3+ Wdh. übrig) – Zeit für mehr Gewicht.` : `Letztes Mal alle Sätze mit ${fmtKg(top)} kg ${hi}+ Wdh. – Zeit für mehr Gewicht.` };
   return { kg: top, up: false, head: `${fmtKg(top)} kg · ${lo}–${hi} Wdh.`, why: `Letztes Mal ${atTop.map((x) => x.reps).join(', ')} Wdh. Bleib beim Gewicht, bis alle Sätze ${hi} schaffen.` };
+}
+/* ---------- Klimmzug-Programm ----------
+   Gespeichert in den Übungs-Einstellungen (wird mit abgeglichen): DB.exs.pullup.prog = { max, goal, at, log: [{ d, max }] }.
+   Tag A = Haupttag, Tag B = kurzer Zusatztag. Beim Speichern merkt sich der Eintrag pg = { t: 'A'|'B', ok }.
+   Jeder geschaffte Tag hebt das nächste Ziel desselben Tages um eine Stufe. */
+const PULL = ['pullup', 'pullupneg'];
+const pullProg = () => exSet('pullup').prog || null;
+const pullEntries = (since) => DB.sessions.filter((x) => !since || new Date(x.date) > new Date(since)).flatMap((x) => x.entries.filter((en) => PULL.includes(en.ex)).map((en) => ({ en, date: x.date })));
+const freeReps = (en) => (en.ex === 'pullup' ? Math.max(0, ...working(en.sets).filter((x) => !x.kg).map((x) => x.reps || 0)) : 0);
+/* Heutiges Ziel: { ex, reps: [je Satz], kg, rest } */
+function pullTarget(t) {
+  const p = pullProg(); if (!p) return null;
+  const M = p.max, lvl = pullEntries(p.at).filter(({ en }) => en.pg && en.pg.t === t && en.pg.ok).length;
+  let ex = 'pullup', n, base, cap, maxSets = 8, kg = 0;
+  if (!M) { ex = 'pullupneg'; n = t === 'A' ? 4 : 3; base = t === 'A' ? 3 : 2; cap = 5; maxSets = 5; }
+  else if (M < 5) { n = t === 'A' ? 6 : 5; base = Math.max(1, Math.floor(M * (t === 'A' ? 0.6 : 0.5))); cap = Math.max(1, M - 1); }
+  else if (M < 10) { n = t === 'A' ? 5 : 4; base = Math.round(M * (t === 'A' ? 0.65 : 0.5)); cap = M - 1; }
+  else if (t === 'A') {
+    const w = DB.body.length ? num(DB.body[DB.body.length - 1].kg) : null, bw = w || 75;
+    n = 4; base = cap = 5; maxSets = 4;
+    kg = Math.max(2.5, Math.floor(bw * ((1 + M / 30) / (1 + 7 / 30) - 1) / 2.5) * 2.5) + 2.5 * lvl;   // 5 Wdh. mit etwa 2 in Reserve (Epley)
+  } else { n = 4; base = Math.round(M * 0.55); cap = M - 2; }
+  const reps = Array(n).fill(base);
+  if (!kg) for (let k = 0; k < lvl; k++) { const j = reps.findIndex((x) => x === Math.min(...reps)); if (reps[j] < cap) reps[j]++; else if (reps.length < maxSets) reps.push(base); }
+  return { ex, reps, kg, rest: t === 'A' ? 150 : 75 };
+}
+const pullText = (g) => `${g.reps.every((x) => x === g.reps[0]) ? `${g.reps.length} × ${g.reps[0]}` : g.reps.join(', ')}${g.kg ? ` mit +${fmtKg(g.kg)} kg` : ''}`;
+/* Neuer Test: nach 8 Einheiten, nach 5 Wochen oder wenn ein Satz schon deutlich besser war */
+function pullTestDue() {
+  const p = pullProg(); if (!p) return false;
+  const es = pullEntries(p.at);
+  return es.length >= 8 || (es.length >= 3 && Date.now() - new Date(p.at) > 35 * 864e5) || Math.max(0, ...es.map(({ en }) => freeReps(en))) >= p.max + 2;
+}
+const pullDay = (it) => (it.pull || (it.extra ? 'B' : 'A'));
+function pullApply(it, t) {
+  const g = pullTarget(t); if (!g) return;
+  it.ex = g.ex; it.pull = t; it.skip = false; delete it.all;
+  it.sets = it.sets.filter((x) => x.done || x.w).concat(g.reps.map((n) => ({ kg: g.kg ? fmtKg(g.kg) : '', reps: '', pr: String(n), done: false })));
+}
+function pullMet(it) {
+  if (!it.pull) return null;
+  if (it.pg) return it.pg;
+  const g = pullTarget(it.pull); if (!g || g.ex !== it.ex) return null;
+  const d = working(doneSets(it)).filter((x) => (num(x.kg) || 0) >= g.kg).map((x) => num(x.reps) || 0).sort((a, b) => b - a), want = g.reps.slice().sort((a, b) => b - a);
+  return { t: it.pull, ok: want.every((x, i) => (d[i] || 0) >= x) };
+}
+function pullBar(p) {
+  const first = p.log[0].max, pct = p.goal > first ? Math.max(0, Math.min(100, Math.round((p.max - first) / (p.goal - first) * 100))) : 100;
+  return `<div class="between small num"><span>Start ${first}</span><span>Jetzt <b>${p.max}</b></span><span>Ziel ${p.goal}</span></div><div class="fbar"><i style="width:${pct}%"></i></div>`;
+}
+/* Karte in der Übung. it = Eintrag im laufenden Training, sonst null (Übungsblatt) */
+function pullCard(it) {
+  const p = pullProg();
+  if (!p) return `<div class="pcard"><span class="label red">Klimmzug-Programm</span><b class="phead">Wie viele schaffst du?</b><span class="small">Mach einen Test, dann sagt dir Lift jedes Mal, wie viele Sätze und Wiederholungen dran sind.</span><button class="btn sec" data-a="pulltest">Test eintragen</button></div>`;
+  const due = pullTestDue(), t = it ? pullDay(it) : 'A', g = pullTarget(t), fresh = it && !it.sets.some((x) => x.done && !x.w), set = it && it.pull && it.ex === g.ex;
+  const line = (d) => `<div class="between"><span class="small">${d === 'A' ? 'Haupttag' : 'Kurzer Zusatztag'}</span><b class="num">${pullText(pullTarget(d))}</b></div>`;
+  return `<div class="pcard"><div class="between"><span class="label red">Klimmzug-Programm</span><button class="plink" data-a="pulltest">${due ? '' : 'Test ändern'}</button></div>
+    ${pullBar(p)}
+    ${due ? `<b class="phead">Zeit für einen neuen Test</b><span class="small">Aufwärmen, dann einmal so viele saubere Klimmzüge wie möglich. Danach passt Lift dein Programm an.</span><button class="btn sec" data-a="pulltest">Test eintragen</button>` : ''}
+    ${it ? (fresh && !it.skip ? `<div class="row"><span class="col grow"><span class="small">${t === 'A' ? 'Haupttag' : 'Kurzer Zusatztag'}${g.ex === 'pullupneg' ? ' · langsam ablassen' : ''}</span><b class="phead num">${pullText(g)}</b></span>${set ? `<span class="inplan">${ic('check', 's')}Übernommen</span>` : '<button class="mini" data-a="pulluse">Übernehmen</button>'}</div><span class="small">${g.ex === 'pullupneg' ? 'Oben starten, fünf Sekunden runter.' : 'Ein bis zwei Wiederholungen Reserve lassen.'} Pause etwa ${t === 'A' ? '2 bis 3 Minuten' : '1 Minute'}.</span>` : '')
+    : `${line('A')}${line('B')}<span class="small">${g.ex === 'pullupneg' ? 'Negative Klimmzüge: oben starten, fünf Sekunden runter. ' : ''}Schaffst du alles, wird es beim nächsten Mal etwas mehr.</span>`}</div>`;
+}
+/* Vor dem Start: kurzer Zusatztag, wenn heute keine Klimmzüge drin sind und die letzten mindestens 2 Tage her sind */
+function pullExtra(A) {
+  const p = pullProg(); if (!A.pre || !p || A.items.concat(A.cut || []).some((x) => PULL.includes(x.ex))) return '';
+  const es = pullEntries(), l = es[es.length - 1];
+  if (l && (startOfDay(new Date()) - startOfDay(l.date)) / 864e5 < 1.5) return '';
+  const g = pullTarget('B');
+  return `<div class="pcard"><div class="row"><span class="col grow"><span class="label red">Klimmzüge dazu?</span><b class="phead num">${pullText(g)}</b><span class="small">${g.ex === 'pullupneg' ? 'Langsam ablassen, d' : 'D'}auert etwa 5 bis 10 Minuten und kommt als Erstes.</span></span><button class="mini" data-a="pulladd">Dazu</button></div></div>`;
+}
+function sheetPullTest(sh) {
+  const goals = [...new Set([1, 5, 8, 10, 12, 15, 20, 25, 30, sh.goal])].filter((x) => x > sh.max).sort((a, b) => a - b).slice(0, 5);
+  if (!goals.includes(sh.goal)) sh.goal = goals.find((x) => x >= sh.max + 3) || goals[goals.length - 1] || sh.max + 5;
+  return `<div class="between" style="align-items:flex-start"><div class="col" style="gap:4px"><span class="label">Klimmzug-Test</span><h1 class="h2">Wie viele am Stück?</h1></div><button class="iconbtn" data-a="close" aria-label="Schließen">${ic('x', 's')}</button></div>
+    <p class="body">Nur saubere zählen: unten Arme lang, oben Kinn über der Stange, kein Schwung. Null ist auch völlig in Ordnung.</p>
+    <div class="optrow"><b>Saubere Klimmzüge</b><div class="stepper"><button data-a="pullmax" data-d="-1" aria-label="Weniger">${ic('minus', 's')}</button><b class="num">${sh.max}</b><button data-a="pullmax" data-d="1" aria-label="Mehr">${ic('plus', 's')}</button></div></div>
+    <span class="label">Dein Ziel</span><div class="chips wrap">${goals.map((x) => `<button class="chip ${x === sh.goal ? 'on' : ''}" data-a="pullgoal" data-v="${x}">${x}</button>`).join('')}</div>
+    <button class="btn" data-a="pullsave">${pullProg() ? 'Speichern' : 'Programm starten'}</button>
+    ${pullProg() ? '<button class="btn danger" data-a="pulloff">Programm beenden</button>' : ''}`;
+}
+/* ---------- Tipps unter jeder Übung ---------- */
+function tipsBlock(e) {
+  if (PULL.includes(e.id)) {
+    const p = pullProg(), M = p ? p.max : null, fits = (x) => M != null && (x.from != null || x.to != null) && M >= (x.from || 0) && M <= (x.to ?? 999);
+    const ok = PULL_TIPS.filter((x) => M == null || (M >= (x.from || 0) && M <= (x.to ?? 999)));
+    const list = ok.filter(fits).concat(ok.filter((x) => !fits(x))), show = UI.tipsAll ? list : list.slice(0, 5);
+    return `<section class="tips"><h2 class="tiph">So schaffst du viel mehr Klimmzüge</h2>
+      <ol class="ptips">${show.map((x) => `<li><b>${esc(x.t)}</b>${fits(x) ? '<span class="ftag">Passt zu deinem Stand</span>' : ''}<p>${esc(x.x)}${x.url ? ` <a href="${x.url}" target="_blank" rel="noopener">Zur Studie</a>` : ''}</p></li>`).join('')}</ol>
+      ${list.length > 5 ? `<button class="btn sec" data-a="tipsall">${UI.tipsAll ? 'Weniger zeigen' : `Alle ${list.length} Tipps zeigen`}</button>` : ''}</section>`;
+  }
+  const t = TIPS[e.id] || TIPS_ANY;
+  return `<section class="tips"><h2 class="tiph">Tipps</h2><dl>${[['So geht’s', t[0]], ['Häufiger Fehler', t[1]], ['So wirst du stärker', t[2]]].map(([h, x]) => `<div><dt>${h}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl></section>`;
 }
 /* ---------- Konto & Abgleich ----------
    Lift speichert immer zuerst auf dem Gerät. Ist man angemeldet, gleicht es im Hintergrund mit der Cloud ab:
@@ -781,7 +874,7 @@ function startTraining(plan, opts = {}) {
 function editSession(s) {
   DB.active = { planId: s.planId, planName: s.planName || 'Freies Training', start: Date.now(), cur: 0, restEnd: null, restTotal: 0, sw: null,
     editId: s.id, backdate: s.date, duration: s.duration,
-    items: s.entries.map((en) => ({ ex: en.ex, sets: en.sets.map((x) => ({ kg: x.kg ? fmtKg(x.kg) : '', reps: String(x.reps), pr: '', done: true, ...(x.w ? { w: true } : {}), ...(x.rir != null ? { rir: x.rir } : {}) })) })) };
+    items: s.entries.map((en) => ({ ex: en.ex, ...(en.pg ? { pull: en.pg.t, pg: en.pg } : {}), sets: en.sets.map((x) => ({ kg: x.kg ? fmtKg(x.kg) : '', reps: String(x.reps), pr: '', done: true, ...(x.w ? { w: true } : {}), ...(x.rir != null ? { rir: x.rir } : {}) })) })) };
   save(); UI.page = { type: 'train', view: 'list' }; UI.sheet = null;
 }
 const clockLabel = (A) => (A.backdate ? `${A.editId ? 'Bearbeiten' : 'Nachtrag'} · ${shortDate(A.backdate)}` : fmtClock((Date.now() - A.start) / 1000));
@@ -804,7 +897,7 @@ function flowRow(A, it, i) {
   const cur = !A.pre && i === contIdx(A), done = itemDone(it), open = !done && !it.skip;
   const top = last ? Math.max(...working(last.entry.sets).map((x) => x.kg || 0)) : 0;
   const up = A.pre && sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)} kg</b>` : '';
-  const ready = `${ws.length} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}${it.all && it.all.length > ws.length ? ` statt ${it.all.length} Sätze` : ''}${last ? ' · zuletzt ' + lastShort(e, last).replace(' ', '\u00a0') : ''}`;
+  const ready = `${it.pull ? pullText({ reps: ws.map((x) => +x.pr || 0), kg: num(ws[0] && ws[0].kg) || 0 }) : `${ws.length} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}`}${it.all && it.all.length > ws.length ? ` statt ${it.all.length} Sätze` : ''}${last ? ' · zuletzt ' + lastShort(e, last).replace(' ', '\u00a0') : ''}`;
   const sub = it.skip ? 'Übersprungen' : nd ? esc(entryText(it.ex, { sets: doneSets(it).map((x) => ({ kg: num(x.kg) || 0, reps: num(x.reps) || 0, w: x.w })) })) : ready;
   const bars = !A.pre && open ? `<span class="sbars">${ws.map((x) => `<i class="${x.done ? 'on' : ''}"></i>`).join('')}</span>` : '';
   const tag = cur ? `<span class="ftag">${nd ? 'Gerade dran' : 'Als Nächstes'}</span>` : it.extra && A.planId ? '<span class="ftag g">Zusätzlich</span>' : `<span class="ftag g">${esc(e.focus || e.muscle)}</span>`;
@@ -829,7 +922,7 @@ function viewFlow(A) {
   const rows = n ? `<div class="flow" data-rows>${A.items.map((it, i) => flowRow(A, it, i)).join('')}</div>` : '<div class="empty">Noch keine Übung.<br>Such dir eine aus deinem Pool aus.</div>';
   const foot = !n ? '' : A.pre ? `<div class="trainfoot"><button class="btn" data-a="go">Los geht’s</button></div>`
     : `${restBar(A)}<div class="trainfoot">${ci >= 0 ? contBtn(A, ci) : `<button class="btn" data-a="endmenu">Zusammenfassung</button>`}</div>`;
-  return { cls: 'train', body: `${head}${title}${rows}${cutRows(A, 'list')}${addBtn('list')}`, foot };
+  return { cls: 'train', body: `${head}${title}${pullExtra(A)}${rows}${cutRows(A, 'list')}${addBtn('list')}`, foot };
 }
 /* Rückblick, bevor wirklich gespeichert wird: ergänzen oder abschließen */
 function viewReview(A) {
@@ -860,7 +953,7 @@ function viewTrain() {
   const it = A.items[A.cur], e = EX(it.ex), kind = e.kind;
   const curSet = it.sets.findIndex((s) => !s.done);
   const last = lastEntry(e.id), note = (exSet(e.id).note || '').trim(), sug = suggestion(e.id);
-  const pla0 = plateau(e.id), pla = pla0 && !(sug && sug.up) ? pla0 : null;
+  const isPull = PULL.includes(e.id), pla0 = isPull && pullProg() ? null : plateau(e.id), pla = pla0 && !(sug && sug.up) ? pla0 : null;
   const steps = A.items.map((x, i) => `<button class="${i === A.cur ? 'cur' : ''} ${itemDone(x) ? 'done' : x.skip ? 'skip' : ''} ${x.link && A.items[i + 1] ? 'ln' : ''}" data-a="goto" data-i="${i}" aria-label="Übung ${i + 1}"><i></i></button>`).join('');
   let wn = 0;
   const label = it.sets.map((x) => (x.w ? 'A' : String(++wn)));
@@ -877,7 +970,7 @@ function viewTrain() {
     tiles = kind === 'time'
       ? `<div class="tiles"><label class="tile2"><span class="label">Zeit · Sekunden</span><span class="row" style="gap:8px;align-items:baseline"><input class="big num" inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || '60')}" data-i="reps" data-s="${curSet}" aria-label="Sekunden"><span class="small num" id="sw">${A.sw ? fmtClock((Date.now() - A.sw) / 1000) : ''}</span></span></label></div>`
       : `<div class="tiles"><label class="tile2"><span class="label">${kind === 'bw' ? 'Zusatz' : 'Gewicht'}</span><span class="row" style="gap:6px;align-items:baseline"><input class="big num" inputmode="decimal" value="${esc(s.kg)}" placeholder="0" data-i="kg" data-s="${curSet}" aria-label="Gewicht in kg"><span class="small">kg</span></span></label>
-         <label class="tile2"><span class="label">Wiederh.</span><span class="row" style="gap:6px;align-items:baseline"><input class="big num" inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || String(hi))}" data-i="reps" data-s="${curSet}" aria-label="Wiederholungen"><span class="small">Ziel ${lo}–${hi}</span></span></label></div>`;
+         <label class="tile2"><span class="label">Wiederh.</span><span class="row" style="gap:6px;align-items:baseline"><input class="big num" inputmode="numeric" value="${esc(s.reps)}" placeholder="${esc(s.pr || String(hi))}" data-i="reps" data-s="${curSet}" aria-label="Wiederholungen"><span class="small">Ziel ${it.pull && s.pr ? esc(s.pr) : `${lo}–${hi}`}</span></span></label></div>`;
   }
   const curS = curSet >= 0 ? it.sets[curSet] : null;
   const rirRow = curS && !curS.w && kind !== 'time' ? `<div class="rirrow"><span class="small">Wie viele Wdh. wären noch gegangen?</span><div class="rirs">${[0, 1, 2, 3].map((v) => `<button class="${curS.rir === v ? 'on' : ''}" data-a="rir" data-v="${v}">${v === 3 ? '3+' : v}</button>`).join('')}</div></div>` : '';
@@ -902,7 +995,8 @@ function viewTrain() {
     ${note ? `<button class="notecard" data-a="exset" data-ex="${e.id}">${ic('note', 's')}<span>${esc(note)}</span></button>` : ''}
     ${pla && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard flat"><span class="col grow" style="gap:2px"><span class="label">Stillstand</span><b>Seit ${pla.k} Trainings keine Steigerung</b><span class="small" style="line-height:1.4">${pla.top && kind === 'kg' ? `Mach heute ein leichteres Training mit ${fmtKg(deloadKg(e.id, pla.top))} kg (etwa −10 %) und steigere danach wieder.` : 'Probier einen anderen Wiederholungsbereich oder tausch die Übung für ein paar Wochen.'} Oft hilft auch mehr Schlaf und Essen.</span></span>
       <span class="col" style="gap:6px">${pla.top && kind === 'kg' && working(it.sets).some((x) => !x.done && num(x.kg) !== deloadKg(e.id, pla.top)) ? `<button class="mini" data-a="deload">−10 %</button>` : ''}<button class="mini" data-a="exset" data-ex="${e.id}">Bereich</button></span></div>` : ''}
-    ${sug && !(pla && !sug.up) && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard ${sug.up ? 'up' : ''}"><span class="col grow" style="gap:2px"><span class="label" style="color:${sug.up ? 'var(--redtext)' : 'var(--muted)'}">${sug.up ? 'Steigern' : 'Vorschlag'}</span><b class="num">${esc(sug.head)}</b><span class="small" style="line-height:1.4">${esc(sug.why)}</span></span>
+    ${isPull && !A.backdate ? pullCard(it) : ''}
+    ${sug && !(isPull && pullProg()) && !(pla && !sug.up) && !it.skip && !it.sets.some((x) => x.done && !x.w) ? `<div class="sugcard ${sug.up ? 'up' : ''}"><span class="col grow" style="gap:2px"><span class="label" style="color:${sug.up ? 'var(--redtext)' : 'var(--muted)'}">${sug.up ? 'Steigern' : 'Vorschlag'}</span><b class="num">${esc(sug.head)}</b><span class="small" style="line-height:1.4">${esc(sug.why)}</span></span>
       ${sug.kg != null && working(it.sets).some((x) => !x.done && num(x.kg) !== sug.kg) ? `<button class="mini" data-a="usesug">Übernehmen</button>` : ''}</div>` : ''}
     ${it.skip ? `<div class="card skipcard"><span class="col grow" style="gap:2px"><b>Übersprungen</b><span class="small">Diese Übung zählt nicht mit.</span></span><button class="mini" data-a="unskip">Doch machen</button></div>` : `
     ${tiles}
@@ -912,7 +1006,8 @@ function viewTrain() {
       ${it.sets.length > 1 && !it.sets[it.sets.length - 1].done ? `<button class="textbtn" data-a="delset">${ic('minus', 's')}Satz</button>` : ''}
       ${kind === 'time' ? '' : it.sets.some((x) => x.w && !x.done) ? `<button class="textbtn" data-a="delwarm">${ic('minus', 's')}Aufwärmen</button>` : `<button class="textbtn" data-a="addwarm">${ic('plus', 's')}Aufwärmen</button>`}
       ${PLATED.includes(e.id) ? `<button class="textbtn" data-a="plates">Scheiben</button>` : ''}
-      ${it.sets.some((x) => x.done) ? '' : `<button class="textbtn" style="margin-left:auto" data-a="skipex">${ic('next', 's')}Überspringen</button>`}</div>`}`;
+      ${it.sets.some((x) => x.done) ? '' : `<button class="textbtn" style="margin-left:auto" data-a="skipex">${ic('next', 's')}Überspringen</button>`}</div>`}
+    ${tipsBlock(e)}`;
   const foot = `${rest}<div class="trainfoot"><button class="iconbtn ovbtn" data-a="overview">${ic('list')}<span>Übersicht</span></button>${main}</div>`;
   return { cls: 'train', body, foot, raw: true };
 }
@@ -926,7 +1021,7 @@ function commitSet(i) {
   const next = it.sets[i + 1];
   if (next && !next.done && !next.kg && !!next.w === !!s.w) next.kg = s.kg;
   const more = A.items.some((x) => !itemDone(x));
-  let rest = s.w ? Math.min(60, restFor(it.ex)) : restFor(it.ex), jump = null;
+  let rest = s.w ? Math.min(60, restFor(it.ex)) : restFor(it.ex, it), jump = null;
   const nx = A.items[A.cur + 1], pv = A.items[A.cur - 1];
   if (!s.w && it.link && nx && nx.sets.some((x) => !x.done && !x.w)) { jump = A.cur + 1; rest = 0; }
   else if (!s.w && pv && pv.link && pv.sets.some((x) => !x.done && !x.w)) { jump = A.cur - 1; rest = Math.max(rest, restFor(pv.ex)); }
@@ -936,7 +1031,7 @@ function commitSet(i) {
 }
 function finishTraining() {
   const A = DB.active;
-  const entries = A.items.map((it) => ({ ex: it.ex, sets: it.sets.filter((s) => s.done).map((s) => ({ kg: num(s.kg) || 0, reps: num(s.reps) || 0, ...(s.w ? { w: true } : {}), ...(s.rir != null ? { rir: s.rir } : {}) })) })).filter((e) => e.sets.length);
+  const entries = A.items.map((it) => ({ ex: it.ex, ...(pullMet(it) ? { pg: pullMet(it) } : {}), sets: it.sets.filter((s) => s.done).map((s) => ({ kg: num(s.kg) || 0, reps: num(s.reps) || 0, ...(s.w ? { w: true } : {}), ...(s.rir != null ? { rir: s.rir } : {}) })) })).filter((e) => e.sets.length);
   DB.active = null; UI.page = null; UI.tab = 'heute';
   if (A.backdate) UI.tab = 'verlauf';
   if (!entries.length) { save(); toast(A.editId ? 'Keine Sätze – nichts geändert' : 'Kein Satz gespeichert – Training verworfen'); return; }
@@ -979,6 +1074,8 @@ function sheetEx(e, sh) {
       return `<div class="col" style="gap:8px"><span class="label">Fortschritt · ${showMax ? 'geschätztes Maximalgewicht' : unit === 'kg' ? 'schwerstes Gewicht' : unit === 's' ? 'längste Zeit' : 'meiste Wiederholungen'}</span>${seg}${h.length > 1 ? lineChart(pts.slice(-40), unit) : '<p class="small">Die Kurve erscheint ab dem zweiten Training.</p>'}
         ${showMax ? `<p class="small" style="line-height:1.45">So viel würdest du etwa einmal schaffen, geschätzt aus Gewicht und Wiederholungen (Epley-Formel). Je weniger Wiederholungen, desto genauer.</p>` : ''}
         <div class="hist">${h.slice(-5).reverse().map((x) => `<div><span class="small">${shortDate(x.d.toISOString())}</span><span>${esc(entryText(e.id, x.entry))}</span></div>`).join('')}</div></div>`; })()}
+    ${PULL.includes(e.id) ? pullCard(null) : ''}
+    ${tipsBlock(e)}
     <button class="btn ghost" data-a="exset" data-ex="${e.id}">${ic('note', 's')}Notiz &amp; Einstellungen</button>
     ${it ? `<div class="optrow"><b>Sätze</b><div class="stepper"><button data-a="plansets" data-d="-1" aria-label="Weniger Sätze">${ic('minus', 's')}</button><b class="num">${it.sets}</b><button data-a="plansets" data-d="1" aria-label="Mehr Sätze">${ic('plus', 's')}</button></div></div>
       ${sh.i < plan.items.length - 1 ? `<button class="optrow" data-a="planlink" style="text-align:left"><span class="col grow" style="gap:2px"><b>Supersatz mit „${esc(EX(plan.items[sh.i + 1].ex).name)}“</b><span class="small">Abwechselnd ohne Pause dazwischen, Pause erst nach beiden.</span></span><span class="switch ${it.link ? 'on' : ''}"><i></i></span></button>` : ''}
@@ -1238,6 +1335,7 @@ function renderSheet() {
   else if (sh.type === 'goal') html = sheetGoal();
   else if (sh.type === 'auth') html = sheetAuth(sh);
   else if (sh.type === 'plans') html = sheetPlans();
+  else if (sh.type === 'pulltest') html = sheetPullTest(sh);
   else if (sh.type === 'plates') html = sheetPlates(sh);
   return `<div class="scrim" data-a="scrim"><div class="sheet ${tall ? 'tall' : ''}" role="dialog" aria-modal="true"><span class="grab"></span>${html}</div></div>`;
 }
@@ -1442,6 +1540,25 @@ const ACT = {
     it.sets.splice(k < 0 ? it.sets.length : k, 0, { w: true, kg: kg ? fmtKg(kg) : '', reps: '', pr: '10', done: false }); save();
   },
   delwarm: () => { const it = DB.active.items[DB.active.cur]; for (let i = it.sets.length - 1; i >= 0; i--) if (it.sets[i].w && !it.sets[i].done) { it.sets.splice(i, 1); break; } save(); },
+  /* Klimmzug-Programm & Tipps */
+  tipsall: () => { UI.tipsAll = !UI.tipsAll; },
+  pulltest: () => {
+    const p = pullProg(), A = DB.active, it = running() && UI.page && A.items[A.cur];
+    const today = it && PULL.includes(it.ex) ? freeReps({ ex: it.ex, sets: doneSets(it).map((x) => ({ kg: num(x.kg), reps: num(x.reps), w: x.w })) }) : 0;
+    const best = Math.max(0, ...pullEntries(p && p.at).map(({ en }) => freeReps(en)), today);
+    UI.sheet = { type: 'pulltest', max: Math.min(50, Math.max(best, p ? p.max : 0)), goal: p ? p.goal : 0, back: UI.sheet && UI.sheet.type === 'ex' ? UI.sheet : null };
+  },
+  pullmax: (d) => { UI.sheet.max = Math.max(0, Math.min(50, UI.sheet.max + +d.d)); },
+  pullgoal: (d) => { UI.sheet.goal = +d.v; },
+  pullsave: () => {
+    const sh = UI.sheet, p = pullProg(), now = new Date().toISOString(), log = p ? p.log.filter((x) => dayKey(x.d) !== dayKey(now)) : [];
+    setExSet('pullup', { prog: { max: sh.max, goal: sh.goal, at: now, log: log.concat([{ d: now, max: sh.max }]) } });
+    const A = DB.active; if (A) A.items.forEach((it) => { if (it.pull && !it.pg && !doneSets(it).length) pullApply(it, it.pull); });
+    save(); UI.sheet = sh.back; toast('Dein Klimmzug-Programm steht');
+  },
+  pulloff: () => { const back = UI.sheet.back; setExSet('pullup', { prog: undefined }); if (DB.active) DB.active.items.forEach((it) => { delete it.pull; }); save(); UI.sheet = back; toast('Programm beendet'); },
+  pulluse: () => { const A = DB.active, it = A.items[A.cur]; pullApply(it, pullDay(it)); save(); toast('Sätze eingetragen'); },
+  pulladd: () => { const A = DB.active, it = { ex: 'pullup', sets: [], extra: true }; pullApply(it, 'B'); A.items.unshift(it); A.items.concat(A.cut || []).forEach((x) => { if (x !== it && x.o != null) x.o++; }); it.o = 0; save(); toast('Klimmzüge sind dabei'); },
   exset: (d) => { UI.sheet = { type: 'exset', ex: d.ex, back: UI.sheet && UI.sheet.type === 'ex' ? UI.sheet : null }; },
   exrange: (d) => { const [a, b] = d.v.split('-').map(Number); setExSet(UI.sheet.ex, { range: [a, b] }); },
   exstep: (d) => { setExSet(UI.sheet.ex, { step: +d.v || undefined }); },

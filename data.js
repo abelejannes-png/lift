@@ -40,6 +40,7 @@ const EXERCISES = [
   ['concurl', 'Konzentrationscurls', 'Bizeps', 1, 'kg', null, ['Konzentrationscurls']],
 
   ['pullup', 'Klimmzüge', 'Rücken', 1, 'bw', null, ['Klimmzüge', 'Klimmzüge Untergriff']],
+  ['pullupneg', 'Negative Klimmzüge', 'Rücken', 1, 'bw', null, []],
   ['pulldown', 'Latzug breit', 'Rücken', 1, 'kg', null, ['Breiter Latzug']],
   ['pulldownclose', 'Latzug eng', 'Rücken', 1, 'kg', null, ['Enger Latzug']],
   ['cablerow', 'Kabelrudern', 'Rücken', 1, 'kg', null, ['Sitzendes Kabelrudern', 'Enges Rudern', 'Chest Supported Rudern']],
@@ -114,6 +115,7 @@ const FOCUS = {
   cablecurl: ['Ganzer Bizeps', ['Brachialis']],
   concurl: ['Kurzer Bizepskopf', ['Brachialis']],
   pullup: ['Latissimus', ['Bizeps', 'Oberer Rücken']],
+  pullupneg: ['Latissimus', ['Bizeps', 'Oberer Rücken']],
   pulldown: ['Latissimus', ['Oberer Rücken', 'Bizeps']],
   pulldownclose: ['Latissimus', ['Mittlerer Rücken', 'Bizeps']],
   cablerow: ['Mittlerer Rücken', ['Latissimus', 'Hintere Schulter', 'Bizeps']],
@@ -277,6 +279,7 @@ const HL = {
   pulldown: [['lat'], ['biceps', 'upperback']],
   pulldownclose: [['lat'], ['biceps', 'upperback']],
   pullup: [['lat'], ['biceps', 'upperback', 'traps']],
+  pullupneg: [['lat'], ['biceps', 'upperback', 'traps']],
   pushdown: [['triceps'], []],
   pushdown1: [['triceps'], []],
   pushup: [['pec'], ['triceps', 'delt']],
@@ -295,3 +298,103 @@ const HL = {
   uprightrow: [['delt', 'traps'], ['biceps']],
   wristcurl: [['forearm'], []],
 };
+
+/* Tipps je Übung: [So geht's, Häufiger Fehler, So wirst du stärker] */
+const TIPS = {
+  bench: ['Schulterblätter nach hinten unten ziehen und dort lassen. Füße fest auf den Boden, Stange zur unteren Brust.', 'Ellbogen im rechten Winkel nach außen. Besser etwa 45 bis 70 Grad zum Körper.', 'Drück die Füße beim Hochdrücken aktiv in den Boden. Das gibt dir Halt für mehr Gewicht.'],
+  chestpress: ['Sitz so einstellen, dass die Griffe auf Höhe der mittleren Brust sind. Schulterblätter bleiben an der Lehne.', 'Schultern wandern beim Drücken nach vorn. Dann arbeitet die Brust weniger.', 'Lass die Griffe langsam zurück, bis du die Dehnung in der Brust spürst, und drück dann zügig.'],
+  incline: ['Bank auf etwa 30 Grad. Stange zur oberen Brust führen.', 'Bank zu steil. Dann übernimmt die vordere Schulter.', 'Mach sie ab und zu als erste Brustübung, dann schaffst du hier am meisten.'],
+  dbbench: ['Hanteln seitlich neben der Brust tief ablassen, Handgelenke gerade über den Ellbogen.', 'Hanteln oben zusammenschlagen und unten zu früh umdrehen.', 'Erst mehr Wiederholungen sammeln, dann zur nächsten Hantel. Der Sprung ist hier größer als bei der Stange.'],
+  pecfly: ['Ellbogen leicht gebeugt lassen und in einem Bogen zusammenführen, als würdest du einen Baum umarmen.', 'Zu viel Gewicht und dann mit den Schultern nach vorn schieben.', 'Vorn eine Sekunde zusammendrücken, dann langsam in die Dehnung zurück.'],
+  dips: ['Oberkörper leicht nach vorn lehnen, Schultern unten halten, kontrolliert absenken.', 'Zu tief gehen, obwohl die Schulter zieht. Bis der Oberarm etwa waagerecht ist, reicht.', 'Schaffst du alle Sätze sauber, häng dir kleines Zusatzgewicht an.'],
+  pushup: ['Körper wie ein Brett: Bauch und Po fest, Brust bis kurz über den Boden.', 'Hüfte hängt durch oder der Kopf geht vor.', 'Zu leicht? Füße hochstellen oder unten eine Sekunde halten.'],
+  cablecross: ['Ein kleiner Schritt nach vorn, Hände in einem Bogen vor der Hüfte zusammenführen.', 'Aus der Übung ein Drücken machen, weil das Gewicht zu schwer ist.', 'Vorn kurz halten und die Brust bewusst anspannen.'],
+  dbfly: ['Ellbogen leicht gebeugt, Hanteln weit zur Seite, bis du die Dehnung in der Brust spürst.', 'Arme ganz strecken. Das geht auf Ellbogen und Schulter.', 'Nimm wenig Gewicht und lass dir beim Ablassen drei Sekunden Zeit.'],
+  declinebench: ['Füße gut einhaken, Stange zur unteren Brust führen.', 'Stange auf der Brust abprallen lassen.', 'Lass dir jemanden zum Sichern dabei sein, dann kannst du näher an deine Grenze gehen.'],
+
+  shoulderpress: ['Rücken an die Lehne, Griffe etwa auf Höhe der Ohren starten, gerade nach oben drücken.', 'Ins Hohlkreuz gehen, um mehr Gewicht zu schaffen.', 'Mach sie früh im Training, solange Trizeps und Schulter noch frisch sind.'],
+  cablelateral: ['Kabel hinter oder vor dem Körper, Arm leicht gebeugt, mit dem Ellbogen führen, bis er auf Schulterhöhe ist.', 'Schwung holen oder die Schulter zum Ohr ziehen.', 'Steigere hier zuerst die Wiederholungen. Schon ein kleiner Gewichtssprung ist viel.'],
+  ohp: ['Bauch und Po fest anspannen, Stange nah am Gesicht vorbei nach oben.', 'Weit nach hinten lehnen.', 'Steigere in kleinen Schritten, am besten 1 bis 2,5 kg. Hier geht es langsamer als beim Bankdrücken.'],
+  dbpress: ['Hanteln auf Ohrhöhe, Unterarme senkrecht, nach oben leicht zusammenführen.', 'Nur die obere Hälfte der Bewegung machen.', 'Lehne fast senkrecht stellen und die Füße fest auf den Boden drücken.'],
+  lateral: ['Leicht nach vorn lehnen, Ellbogen führen die Bewegung bis Schulterhöhe.', 'Zu schwere Hanteln und Schwung aus dem Rücken.', 'Lass die Hanteln zwei bis drei Sekunden lang ab.'],
+  facepull: ['Seil auf Gesichtshöhe, zum Gesicht ziehen, Ellbogen hoch und Hände nach außen drehen.', 'Zu schwer und dann mit dem ganzen Körper ziehen.', 'Hinten eine Sekunde halten. Hier zählt saubere Arbeit mehr als Gewicht.'],
+  frontraise: ['Arm fast gestreckt bis auf Schulterhöhe heben, langsam ablassen.', 'Schwung aus der Hüfte.', 'Die vordere Schulter arbeitet beim Drücken schon viel mit. Wenige Sätze reichen meist.'],
+  reversefly: ['Brust ans Polster, Arme in einem weiten Bogen nach hinten führen.', 'Schulterblätter hart zusammenreißen und dabei die Schultern hochziehen.', 'Wähle ein Gewicht, das du hinten kurz halten kannst.'],
+  uprightrow: ['Etwas breiter als schulterbreit greifen, Ellbogen höchstens bis Schulterhöhe.', 'Enger Griff und sehr hoch ziehen. Das drückt oft in der Schulter.', 'Zwickt es vorn in der Schulter, nimm lieber Seitheben am Kabel.'],
+
+  ohtri: ['Ellbogen nah am Kopf und still halten, hinten tief in die Dehnung gehen.', 'Ellbogen wandern nach außen und die Schulter hilft mit.', 'Lass dir hinten in der Dehnung Zeit. Dort liegt der Vorteil dieser Übung.'],
+  pushdown1: ['Oberarm fest am Körper, Hand ganz nach unten strecken.', 'Mit dem Oberkörper nachdrücken.', 'Fang mit dem schwächeren Arm an und mach mit dem anderen genauso viele.'],
+  pushdown: ['Ellbogen an die Seite, unten ganz strecken und kurz halten.', 'Ellbogen gehen nach vorn und oben mit.', 'Lass das Gewicht nur so weit hoch, dass die Oberarme still bleiben, aber nutze den ganzen Weg.'],
+  skull: ['Oberarme leicht nach hinten geneigt, Stange hinter den Kopf ablassen.', 'Ellbogen fallen nach außen.', 'Ziehen die Ellbogen, nimm eine SZ-Stange oder Kurzhanteln.'],
+  closebench: ['Etwa schulterbreit greifen, Ellbogen nah am Körper.', 'Zu eng greifen. Das belastet die Handgelenke.', 'Mach sie nach dem Drücken für die Brust, dann ist der Trizeps schon warm.'],
+  kickback: ['Oberarm waagerecht und still, nur der Unterarm bewegt sich.', 'Oberarm schwingt mit.', 'Am Kabel ist der Widerstand gleichmäßiger als mit der Hantel.'],
+  benchdip: ['Hände neben der Hüfte, Rücken nah an der Bank vorbei absenken.', 'Zu tief gehen und die Schultern nach vorn kippen lassen.', 'Füße weiter weg oder erhöht macht es schwerer. Bei Schulterschmerzen lieber Pushdowns.'],
+
+  preacher: ['Achseln an die Polsterkante, Arme fast ganz strecken, ruhig hochziehen.', 'Unten das letzte Stück weglassen. Gerade dort arbeitet der Bizeps hart.', 'Lass das Gewicht drei Sekunden ab und geh weit runter, aber ohne zu federn.'],
+  curl: ['Ellbogen an der Seite, Handgelenke gerade, ganz strecken.', 'Mit dem Rücken Schwung holen.', 'Stell dich mit dem Rücken an eine Wand. Dann merkst du, wie viel du wirklich schaffst.'],
+  hammer: ['Daumen zeigen nach oben, Ellbogen bleiben an der Seite.', 'Hanteln schwingen.', 'Hilft auch für den Griff und die Arme bei Klimmzügen.'],
+  inclinecurl: ['Bank auf etwa 45 bis 60 Grad, Arme hängen hinter dem Körper.', 'Ellbogen kommen nach vorn und die Dehnung ist weg.', 'Du brauchst weniger Gewicht als im Stehen. Das ist normal.'],
+  cablecurl: ['Einen Schritt vom Turm weg, Ellbogen still, oben kurz anspannen.', 'Nach hinten lehnen, um das Gewicht hochzubekommen.', 'Das Kabel zieht über den ganzen Weg. Nutze ihn auch ganz.'],
+  concurl: ['Oberarm am Innenschenkel abstützen, langsam und ohne Schwung.', 'Oberkörper zieht mit.', 'Gut als letzte Übung mit etwas mehr Wiederholungen.'],
+
+  pullup: ['Aus dem Hang erst die Schultern nach unten ziehen, dann die Ellbogen Richtung Hosentaschen. Kinn über die Stange.', 'Halbe Wiederholungen und Schwung aus den Beinen.', 'Oft üben und selten bis zum Umfallen: lieber viele saubere Sätze mit ein bis zwei Wiederholungen Reserve.'],
+  pullupneg: ['Mit einer Kiste oder einem kleinen Sprung oben starten, Kinn über der Stange. Dann fünf Sekunden lang ablassen.', 'Oben langsam sein und unten einfach fallen lassen.', 'Ein Satz endet, wenn du nicht mehr drei Sekunden bremsen kannst.'],
+  pulldown: ['Brust leicht raus, Stange zur oberen Brust, Ellbogen nach unten ziehen.', 'Weit nach hinten lehnen und das Gewicht reißen.', 'Oben die Arme ganz strecken und den Lat dehnen. Hilft dir direkt bei Klimmzügen.'],
+  pulldownclose: ['Griff zur oberen Brust, Ellbogen nah am Körper vorbei nach unten.', 'Mit den Armen ziehen, während die Schultern oben bleiben.', 'Zieh zuerst die Schultern runter, dann erst beugen die Arme.'],
+  cablerow: ['Aufrecht sitzen, Griff zum Bauch, Schulterblätter zusammenziehen.', 'Vor und zurück schaukeln.', 'Lass die Schultern vorn ein Stück mitgehen. So arbeitet der Rücken über den ganzen Weg.'],
+  backext: ['Hüfte an die Polsterkante, Rücken lang, hoch bis der Körper eine Linie ist.', 'Oben ins Hohlkreuz überstrecken.', 'Halt die Scheibe nah an der Brust und steigere in kleinen Schritten.'],
+  row: ['Oberkörper weit vorgebeugt, Rücken gerade, Stange zum Bauch ziehen.', 'Mit jeder Wiederholung weiter aufrichten.', 'Bleib beim Gewicht, das du ohne Aufrichten schaffst.'],
+  deadlift: ['Stange nah am Schienbein, Rücken gerade, Boden mit den Füßen wegdrücken.', 'Hüfte schießt zuerst hoch oder der Rücken wird rund.', 'Wenige schwere und saubere Sätze reichen. Zwischen den Sätzen drei Minuten Pause.'],
+  tbar: ['Brust raus, Rücken gerade, Griff zum Bauch ziehen.', 'Rücken rund und Schwung aus den Beinen.', 'Kleinere Scheiben geben dir unten mehr Bewegungsweg.'],
+  dbrow: ['Hand und Knie abstützen, Hantel Richtung Hüfte ziehen.', 'Oberkörper dreht sich mit auf.', 'Zieh zur Hüfte statt zur Brust, dann arbeitet der Lat mehr.'],
+  shrug: ['Schultern gerade nach oben ziehen und oben kurz halten.', 'Schultern kreisen. Das bringt nichts extra.', 'Reicht der Griff nicht, nimm Zughilfen.'],
+
+  squat: ['Füße etwa schulterbreit, Bauch fest, so tief wie du mit geradem Rücken kommst.', 'Knie fallen nach innen oder die Fersen heben ab.', 'Hol vor jeder Wiederholung tief Luft und spann den Bauch an wie vor einem Stoß.'],
+  legpress: ['Füße schulterbreit auf die Platte, tief ablassen, Po und unterer Rücken bleiben am Polster.', 'Viel Gewicht auflegen und nur ein kurzes Stück drücken.', 'Lass zwei bis drei Sekunden ab und drück mit dem ganzen Fuß. Die Knie oben nicht hart durchdrücken.'],
+  legext: ['Drehpunkt der Maschine auf Kniehöhe, oben ganz strecken und kurz halten.', 'Gewicht hochreißen und fallen lassen.', 'Lehn dich etwas zurück und lass langsam ab.'],
+  legcurl: ['Polster knapp über der Ferse, Oberschenkel fest nach unten, weit beugen.', 'Hüfte hebt ab.', 'Lehn den Oberkörper leicht vor, dann ist der Beinbeuger stärker gedehnt.'],
+  rdl: ['Knie leicht gebeugt, Hüfte weit nach hinten schieben, Stange nah am Bein.', 'Rücken wird rund, weil du zu tief gehst.', 'Geh nur so tief, bis du die Dehnung hinten im Oberschenkel spürst.'],
+  splitsquat: ['Hinterer Fuß auf die Bank, vorn senkrecht nach unten.', 'Vorderer Fuß zu nah an der Bank, dann wackelt es.', 'Fang mit dem schwächeren Bein an. Ohne Gewicht üben, bis es ruhig ist.'],
+  calfraise: ['Ferse tief absenken, unten kurz halten, dann hoch auf die Zehenballen.', 'Federn und nur halb runtergehen.', 'Nimm etwas weniger Gewicht, wenn du unten nicht ganz in die Dehnung kommst.'],
+  adductor: ['Rücken an die Lehne, Beine langsam weit öffnen, dann zusammendrücken.', 'Weiter in die Dehnung gehen, als sich gut anfühlt.', 'Steigere langsam. Diese Muskeln bekommen leicht starken Muskelkater.'],
+  abductor: ['Fest hinsetzen, Knie nach außen drücken, kurz halten.', 'Gewicht zurückschnappen lassen.', 'Leicht nach vorn lehnen, wenn du es mehr im Po spüren willst.'],
+  hipthrust: ['Schulterblätter an die Bankkante, Kinn zur Brust, oben den Po fest anspannen.', 'Ins Hohlkreuz drücken statt aus der Hüfte.', 'Oben sollten die Unterschenkel senkrecht stehen. Rück die Füße dafür zurecht.'],
+  hacksquat: ['Rücken fest ans Polster, tief ablassen, Knie zeigen in Richtung der Zehen.', 'Po hebt unten vom Polster ab.', 'Füße etwas tiefer auf der Platte trifft die Oberschenkel vorne mehr.'],
+  calfseated: ['Ferse tief absenken, oben kurz halten.', 'Kurze, schnelle Wiederholungen.', 'Mach Wadenheben im Stehen zur Hauptübung und das hier dazu.'],
+  legcurllying: ['Hüfte fest ins Polster drücken, Polster knapp über der Ferse, weit beugen.', 'Der Po hebt ab, weil das Gewicht zu schwer ist.', 'Lass drei Sekunden ab, bis die Beine fast gestreckt sind.'],
+  calfmachine: ['Knie fast gestreckt, Ferse tief absenken, unten ein bis zwei Sekunden halten.', 'Viel Gewicht und nur kleine Bewegungen.', 'Schaffst du unten keine Pause, ist es zu schwer. Der tiefe Teil zählt am meisten.'],
+  squatmachine: ['Füße schulterbreit, Griffe nur zum Halten, tief runter mit geradem Rücken.', 'Mit den Armen hochziehen.', 'Geh erst tiefer, dann schwerer.'],
+
+  legraise: ['Ruhig hängen, Becken nach oben einrollen, nicht nur die Beine heben.', 'Pendeln.', 'Schaffst du viele, streck die Beine mehr. Nebenbei wird dein Griff für Klimmzüge stärker.'],
+  crunch: ['Rippen Richtung Becken ziehen, unterer Rücken bleibt am Boden.', 'Am Kopf reißen.', 'Halte oben kurz und nimm später eine Scheibe auf die Brust.'],
+  plank: ['Ellbogen unter die Schultern, Po und Bauch fest anspannen.', 'Hüfte hängt durch.', 'Lieber kurz und mit voller Spannung. Über einer Minute mach es schwerer statt länger.'],
+  cablecrunch: ['Hüfte bleibt still, Oberkörper Wirbel für Wirbel einrollen.', 'Aus der Hüfte nach unten verbeugen.', 'Bauch kannst du genauso mit mehr Gewicht steigern wie jeden anderen Muskel.'],
+  abwheel: ['Po anspannen, Becken leicht einrollen, nur so weit rollen, wie der Rücken gerade bleibt.', 'Ins Hohlkreuz fallen.', 'Roll gegen eine Wand als Stopp und rück nach und nach weiter weg.'],
+  twist: ['Brust rausstrecken und den ganzen Oberkörper drehen.', 'Nur die Arme hin und her bewegen.', 'Langsamer drehen und an jeder Seite kurz halten.'],
+
+  deadhang: ['Volle Hand um die Stange, Schultern leicht nach unten ziehen, ruhig atmen.', 'Ganz in die Schultergelenke fallen lassen, wenn es dort zwickt.', 'Häng dich nach den Klimmzügen noch zwei- bis dreimal hin. So hält dein Griff länger durch.'],
+  wristcurl: ['Unterarme ablegen, nur das Handgelenk bewegen.', 'Zu schwer und mit den Armen helfen.', 'Nutze viele langsame Wiederholungen.'],
+  reversecurl: ['Handrücken zeigen nach oben, Handgelenke gerade.', 'Handgelenke knicken ab.', 'Mit einer SZ-Stange ist es angenehmer für die Handgelenke.'],
+  farmer: ['Aufrecht gehen, Schultern unten, kurze Schritte.', 'Zur Seite kippen oder die Schultern hängen lassen.', 'Erst weiter gehen, dann schwerer tragen.']
+};
+/* Für eigene Übungen ohne feste Tipps */
+const TIPS_ANY = ['Langsam ablassen, zügig heben und den ganzen Weg nutzen.', 'Schwung holen, weil das Gewicht zu schwer ist.', 'Schreib dir die Einstellung vom Gerät in die Notiz. Dann startest du jedes Mal gleich.'];
+
+/* Klimmzüge: Extra-Tipps. from/to = passt besonders bei so vielen Klimmzügen am Stück */
+const PULL_TIPS = [
+  { t: 'Mach sie als Erstes', x: 'Klimmzüge kommen direkt nach dem Aufwärmen. Nach Latzug und Rudern fehlt dir die Kraft dafür.' },
+  { t: 'Zweimal pro Woche statt einmal', x: 'Klimmzüge sind auch Übungssache. Ein kurzer zweiter Tag bringt meist mehr als ein einzelner harter. Lift schlägt ihn dir vor dem Training vor.' },
+  { t: 'Hör ein bis zwei vorher auf', x: 'Sätze bis zum Umfallen machen die nächsten Sätze schlechter. Mit etwas Reserve schaffst du insgesamt mehr saubere Klimmzüge.' },
+  { t: 'Lass dich langsam ab', x: 'Oben mit Kiste oder Sprung starten und fünf Sekunden runter. Beim Ablassen bist du stärker als beim Hochziehen, deshalb geht das schon vor dem ersten Klimmzug.', to: 4 },
+  { t: 'Häng dich hin', x: 'Drei Mal 20 bis 30 Sekunden hängen. Zieh dabei ein paar Mal nur die Schultern runter, ohne die Arme zu beugen.', to: 4 },
+  { t: 'Mach viele kleine Sätze', x: 'Statt drei Sätzen bis nichts mehr geht: fünf bis acht kurze Sätze. So sammelst du viele gute Wiederholungen.', from: 1, to: 9 },
+  { t: 'Nimm Zusatzgewicht', x: 'Ab etwa zehn am Stück hilft ein Gürtel mit kleiner Scheibe. Wirst du mit Gewicht stärker, fühlt sich dein Körpergewicht leichter an.', from: 10 },
+  { t: 'Schultern zuerst', x: 'Zieh aus dem Hang erst die Schultern nach unten, dann die Ellbogen Richtung Hosentaschen. So arbeitet der Lat und nicht nur der Bizeps.' },
+  { t: 'Ganzer Weg', x: 'Unten Arme lang, oben Kinn über die Stange. Nur solche Wiederholungen zählen, sonst siehst du keinen echten Fortschritt.' },
+  { t: 'Körper fest', x: 'Bauch und Po anspannen, Beine leicht nach vorn. Pendeln kostet Kraft.' },
+  { t: 'Nutz den Latzug', x: 'In einer kleinen Studie trainierten Studenten acht Wochen lang dreimal pro Woche Latzug. Sie kamen im Schnitt von zwei auf sechs Klimmzüge.', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11667758/' },
+  { t: 'Der richtige Griff', x: 'Etwa schulterbreit. Mit den Handflächen zu dir geht es meist leichter, weil der Bizeps mehr hilft. Gut für den Einstieg, für den Test immer denselben Griff nehmen.' },
+  { t: 'Lange Pausen', x: 'Zwei bis drei Minuten zwischen schweren Sätzen. Am kurzen Tag reicht etwa eine Minute.' },
+  { t: 'Dein Gewicht zählt mit', x: 'Du ziehst jedes Mal deinen ganzen Körper hoch. Nimmst du gerade zu, sind gleich viele Klimmzüge schon ein Fortschritt.' },
+  { t: 'Wenn der Ellbogen zieht', x: 'Mach ein paar Tage weniger und wechsle den Griff. Bleibt der Schmerz, lass ihn anschauen.' }
+];
