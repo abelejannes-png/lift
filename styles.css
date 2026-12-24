@@ -508,3 +508,6 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* Monatsrückblick */
 .recapbtn { background: var(--card); box-shadow: none; }
 .mrow.wide { grid-template-columns: 128px 1fr 34px; }
+.openline { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 0; margin: -6px 0 16px; text-align: left; border-bottom: 1px solid var(--line); }
+.openline .small { line-height: 1.4; }
+.openline .ic { color: var(--muted); }

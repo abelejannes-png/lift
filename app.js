@@ -346,7 +346,7 @@ function viewHeute() {
   const k = streak();
   const bars = Array.from({ length: k.goal }, (_, i) => `<i class="${i < k.thisWeek ? 'on' : ''}"></i>`).join('');
   const run = running(), dr = sel && preparedFor(sel) ? DB.active : null;
-  const resume = run ? `<button class="card banner" data-a="resume">${ic('play')}<span class="col grow"><b>Training läuft: ${esc(DB.active.planName)}</b><span class="small">Tippen zum Fortsetzen</span></span>${ic('next')}</button>` : '';
+  const resume = run ? `<button class="card banner" data-a="resume">${ic('play')}<span class="col grow"><b>${DB.active.editId ? 'Bearbeiten offen' : DB.active.backdate ? 'Nachtrag offen' : 'Training läuft'}: ${esc(DB.active.planName)}</b><span class="small">Tippen zum Fortsetzen</span></span>${ic('next')}</button>` : '';
   const hint = cloud() && !cloud().user && DB.sessions.length && !DB.sync.hintOff ? `<div class="card banner cloudhint">${ic('cloud')}<button class="col grow" style="text-align:left" data-a="auth"><b>Trainings sichern</b><span class="small">Mit einem Konto gehen deine Daten nicht verloren.</span></button><button class="iconbtn plain" data-a="hintoff" aria-label="Hinweis ausblenden">${ic('x', 's')}</button></div>` : '';
   let list = '', title;
   if (sel) {
@@ -373,7 +373,7 @@ function viewHeute() {
     <button class="streak" data-a="goalsheet"><span class="dots">${bars}</span><span class="grow">${k.thisWeek >= k.goal ? '<b>Wochenziel geschafft</b>' : `<b>${k.thisWeek} von ${k.goal}</b> diese Woche`}${k.weeks ? ` · ${k.weeks} ${k.weeks === 1 ? 'Woche' : 'Wochen'} am Stück` : ''}</span></button>
     ${resume}${recapBanner()}${hint}
     ${list}`;
-  const foot = run ? `<div class="foot row"><button class="btn" data-a="resume">Weiter trainieren</button></div>`
+  const foot = run ? `<div class="foot row"><button class="btn" data-a="resume">${DB.active.backdate ? 'Weiter eintragen' : 'Weiter trainieren'}</button></div>`
     : sel ? `<div class="foot row"><button class="btn" data-a="start" data-id="${sel.id}">Training starten</button><button class="iconbtn big" data-a="plans" aria-label="Anderen Plan wählen">${ic('swap')}</button></div>`
     : `<div class="foot row"><button class="btn" data-a="free">Freies Training</button></div>`;
   return { body, foot };
@@ -734,7 +734,7 @@ function cutRows(A, from) {
    Nach 20 Minuten ohne Tippen darf es wieder ausgehen, falls man das Beenden vergisst. */
 const WAKE = { lock: null, busy: false, touch: Date.now() };
 const canWake = () => 'wakeLock' in navigator;
-const wantWake = () => canWake() && DB.settings.awake !== false && running() && !DB.active.backdate && document.visibilityState === 'visible' && Date.now() - WAKE.touch < 12e5;
+const wantWake = () => canWake() && DB.settings.awake !== false && running() && !!UI.page && UI.page.type === 'train' && !DB.active.backdate && document.visibilityState === 'visible' && Date.now() - WAKE.touch < 12e5;
 async function syncWake() {
   if (WAKE.busy) return;
   const want = wantWake();
@@ -792,6 +792,8 @@ function restBar(A) {
   const resting = A.restEnd && A.restEnd > Date.now();
   return `<div class="restline ${resting ? '' : 'hide'}" id="rest"><div class="bar"><i id="restbar" style="width:${resting ? Math.round((A.restEnd - Date.now()) / 10 / A.restTotal) : 0}%"></i></div><span class="small num">Pause <b id="restnum">${resting ? fmtClock((A.restEnd - Date.now()) / 1000) : ''}</b></span><button class="textbtn" data-a="skiprest">Weiter</button></div>`;
 }
+/* Gleicher Kopf in Übung und Übersicht: links raus (Training läuft weiter), rechts beenden */
+const trainHead = (A) => `<div class="thead"><button class="textbtn" data-a="leave">${ic('back')}${A.backdate ? 'Verlauf' : 'Heute'}</button><div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div><button class="textbtn" style="justify-self:end" data-a="endmenu">Beenden</button></div>`;
 const contBtn = (A, i) => `<button class="btn two" data-a="goto" data-i="${i}"><span>${doneSets(A.items[i]).length ? 'Weitermachen mit' : 'Weiter mit'}</span><b class="ell">${esc(EX(A.items[i].ex).name)}</b></button>`;
 const addBtn = (from, txt = 'Übung hinzufügen') => `<button class="btn ghost" data-a="pick" data-mode="add" data-ctx="train" data-from="${from}">${ic('plus', 's')}${txt}</button>`;
 /* Lange Namen an sinnvoller Stelle trennen */
@@ -820,7 +822,7 @@ function viewFlow(A) {
   const mins = estMin(nSets);
   const head = A.pre
     ? `<div class="thead"><button class="textbtn" data-a="flowback">${ic('back')}Zurück</button><span></span><span></span></div>`
-    : `<div class="thead"><button class="textbtn" data-a="endmenu">Beenden</button><div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div>${n && ci >= 0 ? `<button class="textbtn" style="justify-self:end" data-a="goto" data-i="${ci}" aria-label="Übersicht schließen">${ic('x')}</button>` : '<span></span>'}</div>`;
+    : trainHead(A);
   const title = A.pre
     ? `<div class="col fhead"><span class="label">Das kommt heute dran</span><h1 class="h1">${esc(A.planName)}</h1><p class="sub num">${n === 1 ? '1 Übung' : n + ' Übungen'} · ${nSets} Sätze · ca. ${mins} min</p></div>${timeBox(A)}`
     : `<div class="col fhead"><h1 class="h1">Übersicht</h1><p class="sub num">${settled} von ${n} Übungen erledigt</p><div class="fbar"><i style="width:${n ? Math.round(settled / n * 100) : 0}%"></i></div></div>`;
@@ -840,13 +842,12 @@ function viewReview(A) {
   const rowD = ([it, i]) => { const e = EX(it.ex), d = doneSets(it), part = d.length < it.sets.length;
     return `<div class="frow"><button class="frmain" data-a="goto" data-i="${i}">${pic(e)}<span class="col grow"><span class="fname">${shy(e.name)}</span><span class="small num">${esc(entryText(it.ex, { sets: d.map((x) => ({ kg: num(x.kg) || 0, reps: num(x.reps) || 0, w: x.w })) }))}</span>${part ? `<span class="small" style="color:var(--redtext)">${d.length} von ${it.sets.length} Sätzen</span>` : ''}</span></button>
       <button class="mini" data-a="moreset" data-i="${i}">${part ? 'Weiter' : '+ Satz'}</button></div>`; };
-  const rowO = ([it, i]) => { const e = EX(it.ex); return `<div class="frow skip"><button class="frmain" data-a="unskip" data-i="${i}">${pic(e)}<span class="col grow"><span class="fname">${shy(e.name)}</span><span class="small">${it.skip ? 'Übersprungen' : 'Noch nicht gemacht'}</span></span></button><button class="mini" data-a="unskip" data-i="${i}">Machen</button></div>`; };
+  const left = open.map(([it]) => EX(it.ex).name);
   return { cls: 'train', body: `
-    <div class="thead"><button class="textbtn" data-a="overview">${ic('back')}Übersicht</button><div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div><span></span></div>
+    <div class="thead"><button class="textbtn" data-a="reviewback">${ic('back')}Zurück</button><div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div><span></span></div>
     <div class="col fhead"><h1 class="h1">${did.length ? (A.backdate ? 'Das hast du gemacht' : 'Das hast du heute gemacht') : 'Noch kein Satz eingetragen'}</h1></div>
     ${did.length ? `<div class="rstats"><span><b class="num">${min}</b>Minuten</span><span><b class="num">${sets}</b>${sets === 1 ? 'Satz' : 'Sätze'}</span><span><b class="num">${vol >= 1000 ? fmtKg(Math.round(vol / 100) / 10) + ' t' : Math.round(vol) + ' kg'}</b>bewegt</span></div><div class="flow rev">${did.map(rowD).join('')}</div>` : ''}
-    ${open.length ? `<span class="label" style="padding:22px 0 4px">Noch offen</span><div class="flow rev">${open.map(rowO).join('')}</div>` : ''}
-    ${cutRows(A, 'review')}
+    ${left.length ? `<button class="openline" data-a="overview"><span class="col grow"><b>${left.length === 1 ? '1 Übung' : left.length + ' Übungen'} nicht gemacht</b><span class="small">${esc(left.join(', '))}</span></span>${ic('next')}</button>` : ''}
     ${addBtn('review', did.length ? 'Noch eine Übung machen' : 'Übung hinzufügen')}
     <button class="btn danger" data-a="discard">${UI.page.sure ? 'Wirklich verwerfen? Nochmal tippen' : A.editId ? 'Änderungen verwerfen' : A.backdate ? 'Nachtrag verwerfen' : 'Training verwerfen'}</button>`,
     foot: `<div class="trainfoot">${did.length ? `<button class="btn" data-a="finish">${A.editId ? 'Änderungen speichern' : A.backdate ? 'Nachtrag speichern' : 'Training abschließen'}</button>` : `<button class="btn" data-a="overview">Weiter trainieren</button>`}</div>` };
@@ -890,9 +891,7 @@ function viewTrain() {
   } else if (nx >= 0) main = contBtn(A, nx);
   else main = `<button class="btn" data-a="endmenu">Zusammenfassung</button>`;
   const body = `
-    <div class="thead"><button class="textbtn" data-a="endmenu">Beenden</button>
-      <div class="mid"><b>${esc(A.planName)}</b><span class="small num" ${A.backdate ? '' : 'id="elapsed"'}>${clockLabel(A)}</span></div>
-      <span class="small num" style="justify-self:end;padding-right:8px">Übung ${A.cur + 1} / ${A.items.length}</span></div>
+    ${trainHead(A)}
     <div class="steps">${steps}</div>
     <div class="stagewrap"><button class="stagebtn" data-a="ex" data-ex="${e.id}" data-i="${A.cur}" aria-label="Details zu ${esc(e.name)}">${stage(e, 250)}</button>
       ${A.cur > 0 ? `<button class="snav l" data-a="goto" data-i="${A.cur - 1}" aria-label="Vorige Übung">${ic('back')}</button>` : ''}${A.cur < A.items.length - 1 ? `<button class="snav r" data-a="goto" data-i="${A.cur + 1}" aria-label="Nächste Übung">${ic('next')}</button>` : ''}</div>
@@ -1010,6 +1009,12 @@ function sheetPick(sh) {
     <label class="search">${ic('search', 's')}<input type="search" placeholder="Übung suchen" value="${esc(sh.q)}" data-i="pickq" aria-label="Übung suchen"></label>
     <div class="chips">${['Alle'].concat(MUSCLES).map((m) => `<button class="chip ${sh.muscle === m ? 'on' : ''}" data-a="pickmuscle" data-m="${m}">${m}</button>`).join('')}</div>
     <div class="list" id="picklist">${rows || '<div class="empty">Nichts gefunden.</div>'}</div>`;
+}
+function sheetEndEmpty() {
+  const A = DB.active, w = A.editId ? 'Änderungen' : A.backdate ? 'Nachtrag' : 'Training';
+  return `<h1 class="h2">Noch kein Satz eingetragen</h1><p class="sub" style="line-height:1.45">Es gibt nichts zu speichern.</p>
+    <button class="btn" data-a="close">${A.backdate ? 'Weiter eintragen' : 'Weiter trainieren'}</button>
+    <button class="btn danger" data-a="discard">${w} verwerfen</button>`;
 }
 /* ---------- Training als Bild teilen (1080 × 1350, Lift-Look) ---------- */
 async function shareSession(id) {
@@ -1227,6 +1232,7 @@ function renderSheet() {
   else if (sh.type === 'newex') html = sheetNewEx(sh);
   else if (sh.type === 'exset') html = sheetExSet(sh);
   else if (sh.type === 'records') { html = sheetRecords(); tall = true; }
+  else if (sh.type === 'endempty') html = sheetEndEmpty();
   else if (sh.type === 'recap') { html = sheetRecap(sh); tall = true; }
   else if (sh.type === 'weight') html = sheetWeight(sh);
   else if (sh.type === 'goal') html = sheetGoal();
@@ -1485,9 +1491,17 @@ const ACT = {
   skiprest: () => { DB.active.restEnd = null; save(); },
   swstart: () => { DB.active.sw = Date.now(); DB.active.restEnd = null; save(); },
   swstop: () => { const A = DB.active, it = A.items[A.cur], i = it.sets.findIndex((s) => !s.done); it.sets[i].reps = String(Math.max(1, Math.round((Date.now() - A.sw) / 1000))); A.sw = null; commitSet(i); },
-  endmenu: () => { DB.active.sw = null; UI.page.view = 'review'; UI.page.sure = false; closeSheet(); },
+  /* Training verlassen, ohne es zu beenden: Heute zeigt „Weiter trainieren“ */
+  leave: () => { const bf = DB.active.backdate; UI.page = null; closeSheet(); UI.tab = bf ? 'verlauf' : 'heute'; if (bf) toast('Noch nicht gespeichert – weiter unter Heute'); },
+  endmenu: () => {
+    const A = DB.active; UI.page.sure = false;
+    if (!A.items.some((it) => doneSets(it).length)) { UI.sheet = { type: 'endempty' }; return; }
+    if (UI.page.view !== 'review') UI.page.from = UI.page.view || null;
+    A.sw = null; UI.page.view = 'review'; closeSheet();
+  },
+  reviewback: () => { UI.page.view = UI.page.from || null; UI.page.sure = false; },
   finish: () => { closeSheet(); finishTraining(); },
-  discard: () => { if (!UI.page.sure) { UI.page.sure = true; return; } const bf = DB.active.backdate; DB.active = null; save(); closeSheet(); UI.page = null; UI.tab = bf ? 'verlauf' : 'heute'; toast(bf ? 'Verworfen' : 'Training verworfen'); },
+  discard: () => { if (!UI.page.sure && !(UI.sheet && UI.sheet.type === 'endempty')) { UI.page.sure = true; return; } const bf = DB.active.backdate; DB.active = null; save(); closeSheet(); UI.page = null; UI.tab = bf ? 'verlauf' : 'heute'; toast(bf ? 'Verworfen' : 'Training verworfen'); },
   /* Verlauf */
   month: (d) => { UI.month = new Date(UI.month.getFullYear(), UI.month.getMonth() + (+d.d), 1); },
   session: (d) => { UI.sheet = { type: 'session', id: d.id }; },
