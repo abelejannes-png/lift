@@ -456,3 +456,48 @@ canvas.bodymap { width: 100%; max-width: 360px; align-self: center; aspect-ratio
 .calrow.done .ic:last-child { color: var(--red); }
 .remdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .remdays .chip { padding: 0; justify-content: center; min-width: 0; }
+
+/* Übersicht vor, während und nach dem Training */
+.fhead { padding: 14px 0 14px; gap: 6px; }
+.fhead .h1 { font-size: 52px; }
+.fbar { height: 5px; border-radius: 3px; background: #232326; overflow: hidden; margin-top: 8px; }
+.fbar i { display: block; height: 100%; background: var(--red); }
+.flow { display: flex; flex-direction: column; margin-bottom: 16px; }
+.frow { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); min-height: 106px; background: #000; position: relative; }
+.frow .handle { width: 28px; height: 64px; margin: 0 -4px 0 -8px; }
+.frmain { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; padding: 10px 0; }
+.fpic { width: 84px; height: 84px; border-radius: 14px; background: var(--card); flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #4A4A52; }
+.fpic img { width: 100%; height: 100%; object-fit: contain; }
+.fpic.s { width: 64px; height: 64px; }
+.fname { font-family: var(--display); font-weight: 700; font-size: 23px; line-height: 1; text-transform: uppercase; letter-spacing: .2px; overflow-wrap: break-word; hyphens: manual; }
+.ftag { font-size: 12px; font-weight: 600; color: var(--redtext); }
+.ftag.g { color: var(--muted); }
+.frow .up { color: var(--red); white-space: nowrap; }
+.frow.cur { background: var(--redcard); box-shadow: 0 0 0 1px #4A1A16; border-radius: 16px; border-color: transparent; padding-right: 8px; padding-left: 8px; margin: 0 -8px; }
+.frow.cur .fpic { background: #1E100E; }
+.frow.done .fpic img { opacity: .55; }
+.frow.done .fname { color: #B4B4B9; }
+.frow.skip .fpic img { opacity: .35; }
+.frow.skip .fname { color: #8A8A8F; }
+.frow.drag { z-index: 5; background: #161618; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.fcheck { width: 30px; height: 30px; margin: 0 7px; border-radius: 15px; background: var(--red); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.sbars { display: flex; gap: 4px; padding-top: 4px; }
+.sbars i { width: 20px; height: 5px; border-radius: 3px; background: #2E2E33; }
+.sbars i.on { background: var(--red); }
+.rstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 2px 0 14px; border-bottom: 1px solid var(--line); }
+.rstats span { font-size: 13px; color: var(--muted); }
+.rstats b { display: block; font-family: var(--display); font-size: 38px; line-height: 1.05; color: var(--text); }
+.btn.two { flex-direction: column; gap: 0; line-height: 1.1; padding: 0 14px; }
+.btn.two span { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.btn.two b { font-size: 21px; max-width: 100%; }
+.trainfoot .ovbtn { width: 78px; flex-direction: column; gap: 3px; color: #fff; }
+.ovbtn span { font-size: 11px; font-weight: 600; }
+.stagewrap { position: relative; flex: none; }
+.stagebtn { display: block; width: 100%; }
+.snav { position: absolute; top: 50%; margin-top: -24px; width: 44px; height: 48px; display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(28,28,31,.85); border-radius: 14px; }
+.snav.l { left: 0; } .snav.r { right: 0; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, .stage img.b { animation: none !important; } .stage img.b { opacity: 0; } }
+.flow.rev .frow { min-height: 84px; }
+.namerow { flex-wrap: wrap; gap: 4px 12px; }
+.namerow .h2 { flex: 1 1 0; min-width: min-content; }
