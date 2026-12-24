@@ -501,3 +501,10 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .flow.rev .frow { min-height: 84px; }
 .namerow { flex-wrap: wrap; gap: 4px 12px; }
 .namerow .h2 { flex: 1 1 0; min-width: min-content; }
+
+/* Heute wenig Zeit */
+.timebox { display: flex; flex-direction: column; gap: 8px; padding: 0 0 14px; }
+
+/* Monatsrückblick */
+.recapbtn { background: var(--card); box-shadow: none; }
+.mrow.wide { grid-template-columns: 128px 1fr 34px; }
