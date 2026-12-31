@@ -178,10 +178,12 @@ function suggestion(exId) {
 }
 /* ---------- Klimmzug-Programm ----------
    Gespeichert in den Übungs-Einstellungen (wird mit abgeglichen): DB.exs.pullup.prog = { max, goal, at, log: [{ d, max }] }.
-   Tag A = Haupttag, Tag B = kurzer Zusatztag. Beim Speichern merkt sich der Eintrag pg = { t: 'A'|'B', ok }.
+   Tag A = Haupttag, Tag B = kurzer Zusatztag, Tag W = lockere Klimmzüge im Warm-up.
+   Beim Speichern merkt sich der Eintrag pg = { t: 'A'|'B'|'W', ok }.
    Jeder geschaffte Tag hebt das nächste Ziel desselben Tages um eine Stufe. */
 const PULL = ['pullup', 'pullupneg'];
 const pullProg = () => exSet('pullup').prog || null;
+const PULL_DAY = { A: 'Haupttag', B: 'Kurzer Zusatztag', W: 'Warm-up' };
 const pullEntries = (since) => DB.sessions.filter((x) => !since || new Date(x.date) > new Date(since)).flatMap((x) => x.entries.filter((en) => PULL.includes(en.ex)).map((en) => ({ en, date: x.date })));
 const freeReps = (en) => (en.ex === 'pullup' ? Math.max(0, ...working(en.sets).filter((x) => !x.kg).map((x) => x.reps || 0)) : 0);
 /* Heutiges Ziel: { ex, reps: [je Satz], kg, rest } */
@@ -189,7 +191,10 @@ function pullTarget(t) {
   const p = pullProg(); if (!p) return null;
   const M = p.max, lvl = pullEntries(p.at).filter(({ en }) => en.pg && en.pg.t === t && en.pg.ok).length;
   let ex = 'pullup', n, base, cap, maxSets = 8, kg = 0;
-  if (!M) { ex = 'pullupneg'; n = t === 'A' ? 4 : 3; base = t === 'A' ? 3 : 2; cap = 5; maxSets = 5; }
+  if (t === 'W') {   // Warm-up: etwa die Hälfte vom Maximum, damit danach noch Kraft fürs Training da ist
+    if (!M) { ex = 'pullupneg'; n = base = 2; cap = maxSets = 3; }
+    else { n = M < 2 ? 2 : 3; base = Math.min(12, Math.max(1, Math.floor(M * 0.5))); cap = Math.max(base, Math.min(12, Math.floor(M * 0.6))); maxSets = n + 1; }
+  } else if (!M) { ex = 'pullupneg'; n = t === 'A' ? 4 : 3; base = t === 'A' ? 3 : 2; cap = 5; maxSets = 5; }
   else if (M < 5) { n = t === 'A' ? 6 : 5; base = Math.max(1, Math.floor(M * (t === 'A' ? 0.6 : 0.5))); cap = Math.max(1, M - 1); }
   else if (M < 10) { n = t === 'A' ? 5 : 4; base = Math.round(M * (t === 'A' ? 0.65 : 0.5)); cap = M - 1; }
   else if (t === 'A') {
@@ -199,14 +204,14 @@ function pullTarget(t) {
   } else { n = 4; base = Math.round(M * 0.55); cap = M - 2; }
   const reps = Array(n).fill(base);
   if (!kg) for (let k = 0; k < lvl; k++) { const j = reps.findIndex((x) => x === Math.min(...reps)); if (reps[j] < cap) reps[j]++; else if (reps.length < maxSets) reps.push(base); }
-  return { ex, reps, kg, rest: t === 'A' ? 150 : 75 };
+  return { ex, reps, kg, rest: { A: 150, B: 75, W: 60 }[t] };
 }
 const pullText = (g) => `${g.reps.every((x) => x === g.reps[0]) ? `${g.reps.length} × ${g.reps[0]}` : g.reps.join(', ')}${g.kg ? ` mit +${fmtKg(g.kg)} kg` : ''}`;
-/* Neuer Test: nach 8 Einheiten, nach 5 Wochen oder wenn ein Satz schon deutlich besser war */
+/* Neuer Test: nach 8 Einheiten (12, wenn es nur Warm-ups waren), nach 5 Wochen oder wenn ein Satz schon deutlich besser war */
 function pullTestDue() {
   const p = pullProg(); if (!p) return false;
   const es = pullEntries(p.at);
-  return es.length >= 8 || (es.length >= 3 && Date.now() - new Date(p.at) > 35 * 864e5) || Math.max(0, ...es.map(({ en }) => freeReps(en))) >= p.max + 2;
+  return es.reduce((a, { en }) => a + (en.pg && en.pg.t === 'W' ? 2 / 3 : 1), 0) >= 7.99 || (es.length >= 3 && Date.now() - new Date(p.at) > 35 * 864e5) || Math.max(0, ...es.map(({ en }) => freeReps(en))) >= p.max + 2;
 }
 const pullDay = (it) => (it.pull || (it.extra ? 'B' : 'A'));
 function pullApply(it, t) {
@@ -230,16 +235,16 @@ function pullCard(it) {
   const p = pullProg();
   if (!p) return `<div class="pcard"><span class="label red">Klimmzug-Programm</span><b class="phead">Wie viele schaffst du?</b><span class="small">Mach einen Test, dann sagt dir Lift jedes Mal, wie viele Sätze und Wiederholungen dran sind.</span><button class="btn sec" data-a="pulltest">Test eintragen</button></div>`;
   const due = pullTestDue(), t = it ? pullDay(it) : 'A', g = pullTarget(t), fresh = it && !it.sets.some((x) => x.done && !x.w), set = it && it.pull && it.ex === g.ex;
-  const line = (d) => `<div class="between"><span class="small">${d === 'A' ? 'Haupttag' : 'Kurzer Zusatztag'}</span><b class="num">${pullText(pullTarget(d))}</b></div>`;
+  const line = (d) => `<div class="between"><span class="small">${PULL_DAY[d]}</span><b class="num">${pullText(pullTarget(d))}</b></div>`;
   return `<div class="pcard"><div class="between"><span class="label red">Klimmzug-Programm</span><button class="plink" data-a="pulltest">${due ? '' : 'Test ändern'}</button></div>
     ${pullBar(p)}
     ${due ? `<b class="phead">Zeit für einen neuen Test</b><span class="small">Aufwärmen, dann einmal so viele saubere Klimmzüge wie möglich. Danach passt Lift dein Programm an.</span><button class="btn sec" data-a="pulltest">Test eintragen</button>` : ''}
-    ${it ? (fresh && !it.skip ? `<div class="row"><span class="col grow"><span class="small">${t === 'A' ? 'Haupttag' : 'Kurzer Zusatztag'}${g.ex === 'pullupneg' ? ' · langsam ablassen' : ''}</span><b class="phead num">${pullText(g)}</b></span>${set ? `<span class="inplan">${ic('check', 's')}Übernommen</span>` : '<button class="mini" data-a="pulluse">Übernehmen</button>'}</div><span class="small">${g.ex === 'pullupneg' ? 'Oben starten, fünf Sekunden runter.' : 'Ein bis zwei Wiederholungen Reserve lassen.'} Pause etwa ${t === 'A' ? '2 bis 3 Minuten' : '1 Minute'}.</span>` : '')
-    : `${line('A')}${line('B')}<span class="small">${g.ex === 'pullupneg' ? 'Negative Klimmzüge: oben starten, fünf Sekunden runter. ' : ''}Schaffst du alles, wird es beim nächsten Mal etwas mehr.</span>`}</div>`;
+    ${it ? (fresh && !it.skip ? `<div class="row"><span class="col grow"><span class="small">${PULL_DAY[t]}${g.ex === 'pullupneg' ? ' · langsam ablassen' : ''}</span><b class="phead num">${pullText(g)}</b></span>${set ? `<span class="inplan">${ic('check', 's')}Übernommen</span>` : '<button class="mini" data-a="pulluse">Übernehmen</button>'}</div><span class="small">${g.ex === 'pullupneg' ? 'Oben starten, fünf Sekunden runter.' : t === 'W' ? 'Locker bleiben, du brauchst die Kraft noch.' : 'Ein bis zwei Wiederholungen Reserve lassen.'} Pause etwa ${t === 'A' ? '2 bis 3 Minuten' : '1 Minute'}.</span>` : '')
+    : `${line('A')}${line(warmOn() ? 'W' : 'B')}<span class="small">${g.ex === 'pullupneg' ? 'Negative Klimmzüge: oben starten, fünf Sekunden runter. ' : ''}Schaffst du alles, wird es beim nächsten Mal etwas mehr.</span>`}</div>`;
 }
 /* Vor dem Start: kurzer Zusatztag, wenn heute keine Klimmzüge drin sind und die letzten mindestens 2 Tage her sind */
 function pullExtra(A) {
-  const p = pullProg(); if (!A.pre || !p || A.items.concat(A.cut || []).some((x) => PULL.includes(x.ex))) return '';
+  const p = pullProg(); if (!A.pre || !p || A.warm || A.items.concat(A.cut || []).some((x) => PULL.includes(x.ex))) return '';
   const es = pullEntries(), l = es[es.length - 1];
   if (l && (startOfDay(new Date()) - startOfDay(l.date)) / 864e5 < 1.5) return '';
   const g = pullTarget('B');
@@ -444,17 +449,17 @@ function viewHeute() {
   let list = '', title;
   if (sel) {
     title = `${esc(sel.name)}<br><span>${next && sel.id === next.id ? 'ist dran.' : 'heute.'}</span>`;
-    const its = dr ? dr.items.map((x) => ({ ex: x.ex, sets: x.sets.length })) : sel.items;
+    const its = dr ? dr.items.filter((x) => !x.warm).map((x) => ({ ex: x.ex, sets: x.sets.length })) : sel.items;
     list = its.slice(0, 4).map((it) => {
       const e = EX(it.ex), last = lastEntry(e.id), sg = suggestion(e.id), [lo, hi] = repRange(e.id);
       const top = last ? Math.max(...working(last.entry.sets).map((x) => x.kg || 0)) : 0;
       const sub = `${it.sets} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}${last ? ' · zuletzt ' + lastShort(e, last) : ''}`;
-      const up = sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)}</b>` : plateau(e.id) ? '<span class="flatbadge">Stillstand</span>' : '';
+      const up = sg && sg.up && sg.kg != null && top ? `<b class="up num">+${fmtKg(sg.kg - top)}</b>` : plateau(e.id) && !(PULL.includes(e.id) && pullProg()) ? '<span class="flatbadge">Stillstand</span>' : '';
       return `<button class="hrow" data-a="ex" data-ex="${e.id}">${thumb(e)}<span class="col grow"><span class="name ell">${esc(e.name)}</span><span class="small ell">${sub}</span></span>${up}</button>`;
     }).join('');
-    const mins = estMin(its.reduce((a, x) => a + x.sets, 0));
+    const wm = dr ? warmMin(dr) : warmMinPlan(sel), mins = estMin(its.reduce((a, x) => a + x.sets, 0), wm);
     const more = its.length > 4 ? `+ ${its.length - 4} weitere · ` : '';
-    list = its.length ? `<div class="hlist">${list}</div><p class="small">${more}ca. ${mins} min</p>`
+    list = its.length ? `<div class="hlist">${list}</div><p class="small">${more}ca. ${mins} min${wm ? ' mit Warm-up' : ''}</p>`
       : `<p class="sub">Dieser Plan hat noch keine Übungen.</p><button class="btn sec" data-a="openplan" data-id="${sel.id}">Übungen hinzufügen</button>`;
   } else {
     title = `Leg<br><span>los.</span>`;
@@ -776,26 +781,39 @@ function setMin() {
   v.sort((a, b) => a - b);
   return Math.max(2, Math.min(5, v[Math.floor(v.length / 2)]));
 }
-const estMin = (nSets) => (nSets ? Math.max(5, Math.round(nSets * setMin() / 5) * 5) : 0);
-const fullSets = (A) => A.items.concat(A.cut || []).reduce((a, it) => a + (it.all || it.sets).length, 0);
+const estMin = (nSets, extra = 0) => (nSets || extra ? Math.max(5, Math.round((nSets * setMin() + extra) / 5) * 5) : 0);
+const fullSets = (A) => A.items.concat(A.cut || []).reduce((a, it) => a + (it.warm ? 0 : (it.all || it.sets).length), 0);
 /* Kürzt die Übersicht vor dem Start auf min Minuten (0 = alles). Weggelassene Übungen liegen in A.cut.
    Reihenfolge der Wahl: Muskeln, die noch fehlen, dann Übungen für mehrere Muskeln, dann die Reihenfolge im Plan.
    Jede gewählte Übung behält mindestens 2 Sätze. */
 const MINOR_REG = ['lowerback', 'forearm', 'adductor', 'traps'];
 function applyLimit(A, min) {
+  const w = warmIt(A);   // Das Warm-up bleibt immer dabei, wird bei wenig Zeit kürzer und zählt zur Zeit
+  if (w) {
+    A.items = A.items.filter((x) => x !== w);
+    if (w.all) { w.sets = w.all; delete w.all; }
+    if (min && min <= 30 && w.sets.length > 2) { w.all = w.sets; w.sets = w.all.slice(0, 2); }
+    A.items.unshift(w);
+  }
+  const wm = warmMin(A);
+  if (w) A.items.shift();
+  limitPlan(A, min, min - wm);
+  if (w) A.items.unshift(w);
+}
+function limitPlan(A, min, left0) {
   const base = A.items.slice();
   (A.cut || []).slice().sort((a, b) => a.o - b.o).forEach((it) => base.splice(Math.min(it.o, base.length), 0, it));
   base.forEach((it, i) => { if (it.all) { it.sets = it.all; delete it.all; } if (it.linkOff) { it.link = true; delete it.linkOff; } it.o = i; });
   A.items = base; A.cut = []; A.limit = min || null;
   if (!min) return;
-  const budget = Math.max(2, Math.floor(min / setMin())), n = base.length, cov = {}, picked = [], w = (r) => (MINOR_REG.includes(r) ? 0.4 : 1);
+  const budget = Math.max(2, Math.floor(left0 / setMin())), n = base.length, cov = {}, picked = [], w = (r) => (MINOR_REG.includes(r) ? 0.4 : 1);
   if (base.reduce((a, it) => a + it.sets.length, 0) <= budget) return;
   let left = budget;
   const need = (it) => Math.min(2, it.sets.length);
   const fresh = (it) => regionsOf(it.ex)[0].reduce((a, r) => a + w(r) * 3 * (1 - (cov[r] || 0)), 0);
   // Mitarbeitende Muskeln zählen nur, wenn der Plan sie auch gezielt trainiert
   const target = new Set(base.flatMap((it) => regionsOf(it.ex)[0]));
-  const score = (it) => { const p = regionsOf(it.ex)[0], s = regionsOf(it.ex)[1].filter((r) => target.has(r)); return fresh(it) + p.reduce((a, r) => a + w(r), 0) + s.reduce((a, r) => a + w(r) / 2, 0) + (1 - it.o / n) * 1.5 + (it.extra ? 5 : 0); };
+  const score = (it) => { const p = regionsOf(it.ex)[0], s = regionsOf(it.ex)[1].filter((r) => target.has(r)); return fresh(it) + p.reduce((a, r) => a + w(r), 0) + s.reduce((a, r) => a + w(r) / 2, 0) + (1 - it.o / n) * 1.5 + (it.extra || it.pull ? 5 : 0); };
   const addMore = (ok) => {
     for (;;) {
       const c = base.filter((it) => !picked.some((x) => x.it === it) && need(it) <= left && ok(it)).sort((a, b) => score(b) - score(a))[0];
@@ -805,15 +823,15 @@ function applyLimit(A, min) {
     }
   };
   const fill = () => { for (let go = true; go && left > 0;) { go = false; for (const x of picked) if (left > 0 && x.k < x.it.sets.length) { x.k++; left--; go = true; } } };
-  addMore((it) => it.extra || fresh(it) >= 1.3); addMore(() => picked.length < 3); fill(); addMore(() => true); fill();
+  addMore((it) => it.extra || it.pull || fresh(it) >= 1.3); addMore(() => picked.length < 3); fill(); addMore(() => true); fill();
   const has = (it) => picked.find((x) => x.it === it);
   base.forEach((it, i) => { if (it.link && !(has(it) && base[i + 1] && has(base[i + 1]))) { delete it.link; it.linkOff = true; } });
   picked.forEach(({ it, k }) => { if (k < it.sets.length) { it.all = it.sets; it.sets = it.all.slice(0, k); } });
   A.items = base.filter(has); A.cut = base.filter((it) => !has(it));
 }
 function timeBox(A) {
-  if (!A.pre || !A.planId || A.items.length + (A.cut || []).length < 2) return '';
-  const full = estMin(fullSets(A)), opts = [20, 30, 45, 60, 75].filter((m) => m < full); if (!opts.length) return '';
+  if (!A.pre || !A.planId || A.items.filter((x) => !x.warm).length + (A.cut || []).length < 2) return '';
+  const full = estMin(fullSets(A), warmMin(A, true)), opts = [20, 30, 45, 60, 75].filter((m) => m < full); if (!opts.length) return '';
   return `<div class="timebox"><span class="label">Heute wenig Zeit?</span><div class="seg"><button class="${A.limit ? '' : 'on'}" data-a="limit" data-v="0">Alles</button>${opts.map((m) => `<button class="${A.limit === m ? 'on' : ''}" data-a="limit" data-v="${m}">${m} min</button>`).join('')}</div>
     ${A.limit ? '<span class="small" style="line-height:1.4">Gekürzt auf die wichtigsten Übungen. Lift achtet darauf, dass möglichst jeder Muskel aus dem Plan drankommt. Die Zeit ist geschätzt.</span>' : ''}</div>`;
 }
@@ -852,6 +870,70 @@ function makeItem(exId, n) {
   });
   return { ex: exId, sets };
 }
+/* ---------- Warm-up vor jedem Training ----------
+   Erst lockern (WARM in data.js), dann ein paar lockere Klimmzüge nach Klimmzug-Test (Tag W, Eintrag mit warm: true an erster Stelle).
+   Stehen Klimmzüge schon im Plan, kommen sie direkt nach dem Lockern als Haupttag und das Warm-up fügt keine dazu.
+   A.warm = { done: [je Schritt], skip, open }. open = die Seite „Lockern“ ist gerade dran. */
+const warmOn = () => DB.settings.warm !== false;
+const warmIt = (A) => A.items.find((x) => x.warm);
+const WARM_LOOSE = 3, WARM_SET = 1.5;   // Minuten
+function warmMin(A, full) {
+  if (!A.warm || A.warm.skip) return 0;
+  const w = warmIt(A);
+  return WARM_LOOSE + (w ? (full && w.all ? w.all : w.sets).length * WARM_SET : 0);
+}
+function warmMinPlan(plan) {
+  if (!warmOn()) return 0;
+  const g = plan.items.some((x) => PULL.includes(x.ex)) ? null : pullTarget('W');
+  return WARM_LOOSE + (g ? g.reps.length * WARM_SET : 0);
+}
+/* Bringt die Klimmzüge im laufenden oder vorbereiteten Training auf den Stand von Warm-up und Test */
+function warmSync(A) {
+  const on = !!A.warm && !A.warm.skip, p = pullProg(), w = warmIt(A);
+  if (w && !(on && p) && !doneSets(w).length) {
+    const i = A.items.indexOf(w); A.items.splice(i, 1);
+    if (i < A.cur) A.cur--;
+    A.cur = Math.max(0, Math.min(A.cur, A.items.length - 1));
+  }
+  if (!on || !p || !(A.pre || A.warm.open)) return;
+  const own = A.items.concat(A.cut || []).find((x) => PULL.includes(x.ex) && !x.warm);
+  if (own) { if (!own.pull && !doneSets(own).length) pullApply(own, pullDay(own)); }
+  else if (!warmIt(A)) {
+    const it = { ex: 'pullup', sets: [], extra: true, warm: true }; pullApply(it, 'W'); A.items.unshift(it);
+    if (A.items.some((x) => doneSets(x).length)) A.cur++;
+  }
+  if (A.pre && A.limit) applyLimit(A, A.limit);
+}
+function warmStart(A) {
+  A.warm = { done: WARM.map(() => false), skip: false };
+  const i = A.items.findIndex((x) => PULL.includes(x.ex));   // Klimmzüge aus dem Plan nach vorn, außer sie hängen in einem Supersatz
+  if (i > 0 && !A.items[i].link && !A.items[i - 1].link) A.items.unshift(A.items.splice(i, 1)[0]);
+  warmSync(A);
+}
+/* Ohne Test weiß Lift nicht, wie viele Klimmzüge locker sind */
+function warmAsk(A) {
+  if (pullProg() || !A.warm || A.warm.skip || !(A.pre || A.warm.open) || A.items.concat(A.cut || []).some((x) => PULL.includes(x.ex))) return '';
+  return `<div class="pcard"><span class="label red">Klimmzüge im Warm-up</span><b class="phead">Wie viele schaffst du?</b><span class="small">Trag deinen Stand einmal ein. Dann kommen nach dem Lockern automatisch ein paar lockere Klimmzüge, passend zu dir.</span><button class="btn sec" data-a="pulltest">Eintragen</button></div>`;
+}
+/* Zeile „Lockern“ in der Übersicht */
+function warmRow(A) {
+  if (!A.warm) return '';
+  const W = A.warm, n = W.done.filter(Boolean).length, all = n === WARM.length;
+  const sub = W.skip ? 'Übersprungen' : A.pre || !n ? `${WARM.length} Schritte · ${WARM_LOOSE} min` : `${n} von ${WARM.length} Schritten`;
+  const right = W.skip ? '<button class="mini" data-a="warmback">Doch</button>' : all ? `<span class="fcheck">${ic('check', 's')}</span>` : A.pre || W.open ? '<button class="mini" data-a="warmskip" aria-label="Warm-up überspringen">Überspringen</button>' : '';
+  const inner = `<span class="fpic s"><img src="img/deadhang_a.webp" alt=""></span><span class="col grow"><span class="ftag">Warm-up</span><span class="fname">Lockern</span><span class="small num">${sub}</span></span>`;
+  return `<div class="flow warmrow"><div class="frow ${W.skip ? 'skip' : all ? 'done' : ''}">${W.skip ? `<span class="frmain">${inner}</span>` : `<button class="frmain" data-a="warmopen">${inner}</button>`}${right}</div></div>`;
+}
+function viewWarm(A) {
+  const W = A.warm, ci = contIdx(A), w = warmIt(A);
+  const row = (x, i) => `<button class="wstep ${W.done[i] ? 'on' : ''}" ${A.pre ? 'disabled' : `data-a="warmtick" data-i="${i}" role="checkbox" aria-checked="${W.done[i]}"`}><span class="col grow"><span class="between"><b class="fname">${esc(x.t)}</b><span class="wdose num">${esc(x.d)}</span></span><span class="small">${esc(x.x)}</span></span>${A.pre ? '' : `<span class="radio ${W.done[i] ? 'on' : ''}">${W.done[i] ? ic('check', 'xs') : ''}</span>`}</button>`;
+  const head = A.pre ? `<div class="thead"><button class="textbtn" data-a="overview">${ic('back')}Zurück</button><span></span><span></span></div>` : trainHead(A);
+  return { cls: 'train', body: `${head}
+    <div class="col fhead"><span class="label">Warm-up</span><h1 class="h1">Erst lockern</h1><p class="sub">Etwa ${WARM_LOOSE} Minuten, ganz ohne Eile.${w && !itemSettled(w) ? ` Danach ${w.ex === 'pullupneg' ? 'negative Klimmzüge' : 'Klimmzüge'}: ${pullText({ reps: working(w.sets).map((x) => num(x.pr) || 0), kg: 0 })}.` : ''}</p></div>
+    <div class="wsteps">${WARM.map(row).join('')}</div>${warmAsk(A)}
+    ${!A.pre && W.open ? '<button class="btn ghost" data-a="warmskip">Warm-up überspringen</button>' : ''}`,
+    foot: `<div class="trainfoot">${A.pre ? '<button class="btn" data-a="go">Los geht’s</button>' : `<button class="iconbtn ovbtn" data-a="overview">${ic('list')}<span>Übersicht</span></button>${ci >= 0 ? contBtn(A, ci) : `<button class="btn" data-a="${A.items.length ? 'endmenu' : 'overview'}">${A.items.length ? 'Zusammenfassung' : 'Weiter'}</button>`}`}</div>` };
+}
 /* Übersicht vor, während und nach dem Training. A.pre = Übersicht ist offen, das Training läuft aber noch nicht. */
 const isPre = () => !!(DB.active && DB.active.pre);
 /* Eine vorbereitete, noch nicht gestartete Übersicht gilt nur am selben Tag und solange der Plan gleich geblieben ist */
@@ -867,7 +949,7 @@ function startTraining(plan, opts = {}) {
   DB.active = { planId: plan ? plan.id : null, planName: plan ? plan.name : 'Freies Training', start: Date.now(), cur: 0, restEnd: null, restTotal: 0, sw: null,
     items: plan ? plan.items.map((it, i) => Object.assign(makeItem(it.ex, it.sets), it.link && plan.items[i + 1] ? { link: true } : {})) : [] };
   if (opts.backdate) Object.assign(DB.active, { backdate: opts.backdate, duration: opts.duration || 3600 });   // Nachtrag: kein Timer, festes Datum
-  else Object.assign(DB.active, { pre: true, sig: plan ? planSig(plan) : '' });
+  else { Object.assign(DB.active, { pre: true, sig: plan ? planSig(plan) : '' }); if (warmOn()) warmStart(DB.active); }
   save();
   if (!plan) UI.sheet = { type: 'pick', mode: 'add', ctx: 'train', q: '', muscle: 'Alle' };
 }
@@ -900,7 +982,7 @@ function flowRow(A, it, i) {
   const ready = `${it.pull ? pullText({ reps: ws.map((x) => +x.pr || 0), kg: num(ws[0] && ws[0].kg) || 0 }) : `${ws.length} × ${e.kind === 'time' ? 'Zeit' : lo + '–' + hi}`}${it.all && it.all.length > ws.length ? ` statt ${it.all.length} Sätze` : ''}${last ? ' · zuletzt ' + lastShort(e, last).replace(' ', '\u00a0') : ''}`;
   const sub = it.skip ? 'Übersprungen' : nd ? esc(entryText(it.ex, { sets: doneSets(it).map((x) => ({ kg: num(x.kg) || 0, reps: num(x.reps) || 0, w: x.w })) })) : ready;
   const bars = !A.pre && open ? `<span class="sbars">${ws.map((x) => `<i class="${x.done ? 'on' : ''}"></i>`).join('')}</span>` : '';
-  const tag = cur ? `<span class="ftag">${nd ? 'Gerade dran' : 'Als Nächstes'}</span>` : it.extra && A.planId ? '<span class="ftag g">Zusätzlich</span>' : `<span class="ftag g">${esc(e.focus || e.muscle)}</span>`;
+  const tag = cur ? `<span class="ftag">${nd ? 'Gerade dran' : 'Als Nächstes'}</span>` : it.warm ? '<span class="ftag">Warm-up</span>' : it.extra && A.planId ? '<span class="ftag g">Zusätzlich</span>' : `<span class="ftag g">${esc(e.focus || e.muscle)}</span>`;
   const right = it.skip ? `<button class="mini" data-a="unskip" data-i="${i}">Doch</button>`
     : done ? `<span class="fcheck">${ic('check', 's')}</span>`
     : nd ? '' : `<button class="iconbtn" data-a="pick" data-mode="swap" data-ctx="train" data-i="${i}" aria-label="${esc(e.name)} tauschen">${ic('swap', 's')}</button>`;
@@ -911,18 +993,18 @@ function flowRow(A, it, i) {
     ${right}</div>`;
 }
 function viewFlow(A) {
-  const n = A.items.length, nSets = A.items.reduce((a, it) => a + working(it.sets).length, 0), settled = A.items.filter(itemSettled).length, ci = contIdx(A);
-  const mins = estMin(nSets);
+  const n = A.items.length, own = A.items.filter((x) => !x.warm), wm = warmMin(A), nSets = own.reduce((a, it) => a + working(it.sets).length, 0), settled = A.items.filter(itemSettled).length, ci = contIdx(A);
+  const mins = estMin(nSets, wm);
   const head = A.pre
     ? `<div class="thead"><button class="textbtn" data-a="flowback">${ic('back')}Zurück</button><span></span><span></span></div>`
     : trainHead(A);
   const title = A.pre
-    ? `<div class="col fhead"><span class="label">Das kommt heute dran</span><h1 class="h1">${esc(A.planName)}</h1><p class="sub num">${n === 1 ? '1 Übung' : n + ' Übungen'} · ${nSets} Sätze · ca. ${mins} min</p></div>${timeBox(A)}`
+    ? `<div class="col fhead"><span class="label">Das kommt heute dran</span><h1 class="h1">${esc(A.planName)}</h1><p class="sub num">${own.length === 1 ? '1 Übung' : own.length + ' Übungen'} · ${nSets} Sätze · ca. ${mins} min${wm ? ' mit Warm-up' : ''}</p></div>${timeBox(A)}`
     : `<div class="col fhead"><h1 class="h1">Übersicht</h1><p class="sub num">${settled} von ${n} Übungen erledigt</p><div class="fbar"><i style="width:${n ? Math.round(settled / n * 100) : 0}%"></i></div></div>`;
   const rows = n ? `<div class="flow" data-rows>${A.items.map((it, i) => flowRow(A, it, i)).join('')}</div>` : '<div class="empty">Noch keine Übung.<br>Such dir eine aus deinem Pool aus.</div>';
   const foot = !n ? '' : A.pre ? `<div class="trainfoot"><button class="btn" data-a="go">Los geht’s</button></div>`
     : `${restBar(A)}<div class="trainfoot">${ci >= 0 ? contBtn(A, ci) : `<button class="btn" data-a="endmenu">Zusammenfassung</button>`}</div>`;
-  return { cls: 'train', body: `${head}${title}${pullExtra(A)}${rows}${cutRows(A, 'list')}${addBtn('list')}`, foot };
+  return { cls: 'train', body: `${head}${title}${pullExtra(A)}${warmRow(A)}${warmAsk(A)}${rows}${cutRows(A, 'list')}${addBtn('list')}`, foot };
 }
 /* Rückblick, bevor wirklich gespeichert wird: ergänzen oder abschließen */
 function viewReview(A) {
@@ -947,6 +1029,7 @@ function viewReview(A) {
 }
 function viewTrain() {
   const A = DB.active;
+  if (A.warm && UI.page.view === 'warm') return viewWarm(A);
   if (A.pre || UI.page.view === 'list' || (!A.items.length && UI.page.view !== 'review')) return viewFlow(A);
   if (UI.page.view === 'review') return viewReview(A);
   A.cur = Math.min(A.cur, A.items.length - 1);
@@ -1215,6 +1298,7 @@ function sheetSettings(sh) {
   return `<div class="between" style="align-items:center"><h1 class="h2">Einstellungen</h1><button class="iconbtn" data-a="close" aria-label="Schließen">${ic('x', 's')}</button></div>
     <div class="col" style="gap:8px"><span class="label">Pause nach jedem Satz</span><div class="seg">${[[0, 'Aus'], [60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00']].map(([v, l]) => `<button class="${r === v ? 'on' : ''}" data-a="rest" data-v="${v}">${l}</button>`).join('')}</div><span class="small">Der Timer läuft immer ohne Ton und ohne Vibration.</span></div>
     <button class="optrow" data-a="awake" style="text-align:left" ${canWake() ? '' : 'disabled'} role="switch" aria-checked="${canWake() && DB.settings.awake !== false}"><span class="col grow" style="gap:2px"><b>Bildschirm im Training anlassen</b><span class="small" style="line-height:1.4">${canWake() ? 'Braucht etwas mehr Akku. Im Stromsparmodus kann das iPhone ihn trotzdem ausschalten.' : 'Dein Gerät kann das nicht. Auf dem iPhone geht es ab iOS 18.4.'}</span></span><span class="switch ${canWake() && DB.settings.awake !== false ? 'on' : ''}"><i></i></span></button>
+    <button class="optrow" data-a="warmset" style="text-align:left" role="switch" aria-checked="${warmOn()}"><span class="col grow" style="gap:2px"><b>Warm-up vor jedem Training</b><span class="small" style="line-height:1.4">Erst lockern, dann ein paar lockere Klimmzüge. Du kannst es jedes Mal überspringen.</span></span><span class="switch ${warmOn() ? 'on' : ''}"><i></i></span></button>
     ${remindBlock()}
     ${accountBlock()}
     <div class="col" style="gap:8px"><span class="label">Backup</span>
@@ -1348,7 +1432,7 @@ function render() {
   const scroll = old ? old.scrollTop : 0, sscroll = oldSheet ? oldSheet.scrollTop : 0;
   const oldYear = $('.year'), yScroll = oldYear ? oldYear.scrollLeft : null;
   let v, screen;
-  if (UI.page && UI.page.type === 'train' && DB.active) { v = viewTrain(); screen = 'train' + (DB.active.pre ? 'pre' : UI.page.view || DB.active.cur); }
+  if (UI.page && UI.page.type === 'train' && DB.active) { v = viewTrain(); screen = 'train' + (DB.active.pre && UI.page.view !== 'warm' ? 'pre' : UI.page.view || DB.active.cur); }
   else if (UI.page && UI.page.type === 'plan' && curPlan()) { v = viewPlan(curPlan()); screen = 'plan' + UI.page.id; }
   else { UI.page = null; v = { heute: viewHeute, plaene: viewPlaene, uebungen: viewPool, verlauf: viewVerlauf }[UI.tab](); screen = UI.tab; }
   const tabs = UI.page ? '' : `<nav class="tabbar">${[['heute', 'home', 'Heute'], ['plaene', 'list', 'Pläne'], ['uebungen', 'bell', 'Übungen'], ['verlauf', 'cal', 'Verlauf']].map(([id, icn, l]) => `<button class="tab ${UI.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}">${ic(icn)}<span>${l}</span><i></i></button>`).join('')}</nav>`;
@@ -1393,6 +1477,8 @@ function bindDrag() {
 }
 
 /* ---------- Aktionen ---------- */
+/* Laufendes Training wieder öffnen: war das Lockern noch dran, geht es dort weiter */
+const trainPage = () => ({ type: 'train', view: DB.active.warm && DB.active.warm.open ? 'warm' : null });
 const closeSheet = () => { UI.sheet = null; };
 /* Nach „Übung hinzufügen“ aus dem Rückblick direkt zur neuen Übung springen */
 function pickDone() {
@@ -1405,8 +1491,8 @@ const ACT = {
   sel: (d) => { UI.sel = d.id; if (UI.sheet && UI.sheet.type === 'plans') closeSheet(); },
   plans: () => { UI.sheet = { type: 'plans' }; },
   start: (d) => startTraining(DB.plans.find((p) => p.id === d.id)),
-  free: () => { closeSheet(); if (running()) UI.page = { type: 'train' }; else startTraining(null); },
-  resume: () => { UI.page = { type: 'train' }; },
+  free: () => { closeSheet(); if (running()) UI.page = trainPage(); else startTraining(null); },
+  resume: () => { UI.page = trainPage(); },
   settings: () => { UI.sheet = { type: 'settings' }; },
   close: () => { if (pickDone()) return; if (UI.sheet && UI.sheet.back) UI.sheet = UI.sheet.back; else closeSheet(); },
   scrim: (d, ev) => { if (ev.target.classList.contains('scrim') && UI.sheet.type !== 'summary') { if (!pickDone()) closeSheet(); } else return false; },
@@ -1495,10 +1581,24 @@ const ACT = {
   },
   delcustom: (d) => { DB.custom = DB.custom.filter((c) => c.id !== d.ex); DB.mine = DB.mine.filter((x) => x !== d.ex); DB.plans.forEach((p) => { p.items = p.items.filter((i) => i.ex !== d.ex); }); save(); closeSheet(); },
   /* Training */
-  goto: (d) => { const A = DB.active; if (A.cur !== +d.i) A.sw = null; A.cur = +d.i; UI.page.view = null; save(); closeSheet(); },
+  goto: (d) => { const A = DB.active; if (A.cur !== +d.i) A.sw = null; A.cur = +d.i; if (A.warm) A.warm.open = false; UI.page.view = null; save(); closeSheet(); },
   overview: () => { UI.page.view = 'list'; UI.page.sure = false; closeSheet(); },
   flowback: () => { UI.page = null; UI.tab = 'heute'; },
-  go: () => { const A = DB.active; delete A.pre; delete A.sig; A.start = Date.now(); A.cur = 0; A.items.forEach((it) => { delete it.all; }); UI.page.view = null; save(); },
+  go: () => { const A = DB.active; delete A.pre; delete A.sig; A.start = Date.now(); A.cur = 0; A.items.forEach((it) => { delete it.all; }); UI.page.view = null; if (A.warm && !A.warm.skip) { A.warm.open = true; UI.page.view = 'warm'; } save(); },
+  /* Warm-up */
+  warmopen: () => { UI.page.view = 'warm'; },
+  warmtick: (d) => { const W = DB.active.warm; W.done[+d.i] = !W.done[+d.i]; save(); },
+  warmskip: () => {
+    const A = DB.active, list = UI.page.view === 'list'; A.warm.skip = true; A.warm.open = false; warmSync(A);
+    if (A.pre && A.limit) applyLimit(A, A.limit);
+    UI.page.view = A.pre || list ? 'list' : null; save(); toast('Warm-up übersprungen');
+  },
+  warmback: () => { const A = DB.active; A.warm.skip = false; if (!A.pre) { A.warm.open = true; UI.page.view = 'warm'; } warmSync(A); if (A.pre && A.limit) applyLimit(A, A.limit); save(); },
+  warmset: () => {
+    DB.settings.warm = !warmOn();
+    if (isPre()) { const A = DB.active; if (warmOn()) warmStart(A); else if (A.warm) { A.warm.skip = true; warmSync(A); delete A.warm; } if (A.limit) applyLimit(A, A.limit); }
+    save();
+  },
   limit: (d) => { applyLimit(DB.active, +d.v); save(); },
   uncut: (d) => {
     const A = DB.active, [it] = A.cut.splice(+d.i, 1); let k = A.items.length;
@@ -1554,9 +1654,10 @@ const ACT = {
     const sh = UI.sheet, p = pullProg(), now = new Date().toISOString(), log = p ? p.log.filter((x) => dayKey(x.d) !== dayKey(now)) : [];
     setExSet('pullup', { prog: { max: sh.max, goal: sh.goal, at: now, log: log.concat([{ d: now, max: sh.max }]) } });
     const A = DB.active; if (A) A.items.forEach((it) => { if (it.pull && !it.pg && !doneSets(it).length) pullApply(it, it.pull); });
+    if (A && A.warm) { warmSync(A); if (A.pre && A.limit) applyLimit(A, A.limit); }
     save(); UI.sheet = sh.back; toast('Dein Klimmzug-Programm steht');
   },
-  pulloff: () => { const back = UI.sheet.back; setExSet('pullup', { prog: undefined }); if (DB.active) DB.active.items.forEach((it) => { delete it.pull; }); save(); UI.sheet = back; toast('Programm beendet'); },
+  pulloff: () => { const back = UI.sheet.back; setExSet('pullup', { prog: undefined }); if (DB.active) { warmSync(DB.active); DB.active.items.forEach((it) => { delete it.pull; }); } save(); UI.sheet = back; toast('Programm beendet'); },
   pulluse: () => { const A = DB.active, it = A.items[A.cur]; pullApply(it, pullDay(it)); save(); toast('Sätze eingetragen'); },
   pulladd: () => { const A = DB.active, it = { ex: 'pullup', sets: [], extra: true }; pullApply(it, 'B'); A.items.unshift(it); A.items.concat(A.cut || []).forEach((x) => { if (x !== it && x.o != null) x.o++; }); it.o = 0; save(); toast('Klimmzüge sind dabei'); },
   exset: (d) => { UI.sheet = { type: 'exset', ex: d.ex, back: UI.sheet && UI.sheet.type === 'ex' ? UI.sheet : null }; },
@@ -1739,6 +1840,6 @@ setInterval(() => {
 }, 500);
 
 /* ---------- Start ---------- */
-if (running()) UI.page = { type: 'train' };
+if (running()) UI.page = trainPage();
 render();
 try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* ohne Offline-Modus */ }

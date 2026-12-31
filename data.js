@@ -383,7 +383,7 @@ const TIPS_ANY = ['Langsam ablassen, zügig heben und den ganzen Weg nutzen.', '
 /* Klimmzüge: Extra-Tipps. from/to = passt besonders bei so vielen Klimmzügen am Stück */
 const PULL_TIPS = [
   { t: 'Mach sie als Erstes', x: 'Klimmzüge kommen direkt nach dem Aufwärmen. Nach Latzug und Rudern fehlt dir die Kraft dafür.' },
-  { t: 'Zweimal pro Woche statt einmal', x: 'Klimmzüge sind auch Übungssache. Ein kurzer zweiter Tag bringt meist mehr als ein einzelner harter. Lift schlägt ihn dir vor dem Training vor.' },
+  { t: 'Zweimal pro Woche statt einmal', x: 'Klimmzüge sind auch Übungssache. Ein paar lockere Sätze an anderen Tagen bringen meist mehr als ein einzelner harter Tag. Im Warm-up baut Lift sie dir vor jedem Training ein.' },
   { t: 'Hör ein bis zwei vorher auf', x: 'Sätze bis zum Umfallen machen die nächsten Sätze schlechter. Mit etwas Reserve schaffst du insgesamt mehr saubere Klimmzüge.' },
   { t: 'Lass dich langsam ab', x: 'Oben mit Kiste oder Sprung starten und fünf Sekunden runter. Beim Ablassen bist du stärker als beim Hochziehen, deshalb geht das schon vor dem ersten Klimmzug.', to: 4 },
   { t: 'Häng dich hin', x: 'Drei Mal 20 bis 30 Sekunden hängen. Zieh dabei ein paar Mal nur die Schultern runter, ohne die Arme zu beugen.', to: 4 },
@@ -397,4 +397,12 @@ const PULL_TIPS = [
   { t: 'Lange Pausen', x: 'Zwei bis drei Minuten zwischen schweren Sätzen. Am kurzen Tag reicht etwa eine Minute.' },
   { t: 'Dein Gewicht zählt mit', x: 'Du ziehst jedes Mal deinen ganzen Körper hoch. Nimmst du gerade zu, sind gleich viele Klimmzüge schon ein Fortschritt.' },
   { t: 'Wenn der Ellbogen zieht', x: 'Mach ein paar Tage weniger und wechsle den Griff. Bleibt der Schmerz, lass ihn anschauen.' }
+];
+
+// Warm-up vor jedem Training: erst lockern (etwa 3 Minuten), danach kommen die Klimmzüge
+const WARM = [
+  { t: 'Warm werden', d: '1 min', x: 'Zügig auf der Stelle gehen, Rad oder Rudergerät. Du sollst leicht warm werden, nicht außer Atem.' },
+  { t: 'Kniebeugen', d: '10-mal', x: 'Ohne Gewicht, ruhig und so tief, wie es angenehm ist.' },
+  { t: 'Armkreisen', d: '10 je Richtung', x: 'Große Kreise, erst nach vorn, dann nach hinten.' },
+  { t: 'Hängen', d: '20 s', x: 'Locker an die Stange hängen. Dann 5-mal mit langen Armen nur die Schultern nach unten ziehen.' },
 ];
