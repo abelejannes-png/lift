@@ -534,3 +534,14 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .label.red { color: var(--redtext); }
 .phead { font-size: 19px; line-height: 1.2; }
 .plink { font-size: 13px; color: var(--text2); min-height: 32px; margin: -8px 0; }
+/* Warm-up */
+.flow.warmrow { margin-bottom: 0; }
+.warmrow .frow { min-height: 88px; }
+.warmrow + .pcard { margin-bottom: 0; }
+.wsteps { display: flex; flex-direction: column; margin-bottom: 18px; }
+.wstep { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 0; text-align: left; border-bottom: 1px solid var(--line); color: var(--text); }
+.wstep .grow { gap: 6px; }
+.wstep .between { align-items: baseline; gap: 10px; }
+.wstep .small { line-height: 1.4; }
+.wstep.on .fname, .wstep.on .wdose { color: #8A8A8F; }
+.wdose { font-family: var(--display); font-size: 20px; font-weight: 700; color: var(--redtext); white-space: nowrap; }
